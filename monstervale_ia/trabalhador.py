@@ -13,7 +13,13 @@ import traceback
 
 import numpy as np
 
-CHAVES_FINAIS = ("estrelas", "vidas", "onda", "tracado")
+CHAVES_FINAIS = ("estrelas", "vidas", "onda", "tracado", "bloqueio")
+PREFIXO_COLOCOU = "colocou_"
+
+
+def chave_final(chave: str) -> bool:
+    """Chaves do info que vão para o resumo de uma partida terminada."""
+    return chave in CHAVES_FINAIS or chave.startswith(PREFIXO_COLOCOU)
 
 
 def trabalhador(conexao, fabrica_env, semente: int) -> None:
@@ -35,7 +41,7 @@ def trabalhador(conexao, fabrica_env, semente: int) -> None:
             obs, r, term, trunc, info = env.step(acao)
             info_final = None
             if term or trunc:
-                info_final = {c: float(info[c]) for c in CHAVES_FINAIS if c in info}
+                info_final = {c: float(v) for c, v in info.items() if chave_final(c)}
                 obs, _ = env.reset()  # autoreset (SAME_STEP): o obs devolvido já é o da próxima partida
             conexao.send((obs, np.asarray(env.action_masks(), dtype=bool), float(r), bool(term), bool(trunc), info_final))
         env.close()

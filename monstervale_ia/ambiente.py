@@ -115,8 +115,15 @@ class AmbienteMonstervale(gym.Env):
         recompensas: Recompensas = Recompensas(),
         gravar: bool = False,
         render_mode: str | None = None,
+        bloqueio: tuple[str, ...] = (),
+        fracao_bloqueio: float = 0.0,
     ) -> None:
+        desconhecidas = [c for c in bloqueio if c not in CLASSES]
+        if desconhecidas:
+            raise ValueError(f"classe(s) de bloqueio desconhecida(s): {desconhecidas}; use {CLASSES}")
         self.fase = fase
+        self.bloqueio = tuple(bloqueio)
+        self.fracao_bloqueio = float(fracao_bloqueio)
         self.max_acoes_por_construcao = max_acoes_por_construcao
         self.recompensas = recompensas
         self.gravar = gravar
@@ -128,6 +135,13 @@ class AmbienteMonstervale(gym.Env):
         self._classes_liberadas = np.array(
             [c in self._dados_fase["classes"] for c in CLASSES], dtype=np.float32
         )
+        # Exploração forçada: classes bloqueáveis (só as liberadas na fase) e a vigente na partida.
+        self._candidatas_bloqueio = [
+            CLASSES.index(c) for c in dict.fromkeys(bloqueio) if self._classes_liberadas[CLASSES.index(c)]
+        ]
+        self._liberadas_partida = self._classes_liberadas
+        self._bloqueada: int | None = None
+        self._colocou = np.zeros(len(CLASSES), dtype=int)
         self._custos = np.array(
             [float(self._catalogo["units"][c]["levels"][0]["cost"]) for c in CLASSES], dtype=np.float32
         )
@@ -154,7 +168,23 @@ class AmbienteMonstervale(gym.Env):
         self.quadro = 0
         self._acoes_nesta_construcao = 0
         self.historico = []
+        self._colocou = np.zeros(len(CLASSES), dtype=int)
+        self._sortear_bloqueio()
         return self._observacao(), self._info()
+
+    def _sortear_bloqueio(self) -> None:
+        """Decide (com o np_random do Gymnasium) se esta partida tem uma classe bloqueada e qual.
+
+        Com fracao_bloqueio == 0 não consome o gerador: o ambiente fica idêntico ao de antes.
+        """
+        self._bloqueada = None
+        self._liberadas_partida = self._classes_liberadas
+        if self.fracao_bloqueio <= 0.0 or not self._candidatas_bloqueio:
+            return
+        if self.np_random.random() < self.fracao_bloqueio:
+            self._bloqueada = self._candidatas_bloqueio[int(self.np_random.integers(len(self._candidatas_bloqueio)))]
+            self._liberadas_partida = self._classes_liberadas.copy()
+            self._liberadas_partida[self._bloqueada] = 0.0
 
     def step(self, acao: int):
         assert self.sim is not None, "chame reset() antes de step()"
@@ -197,7 +227,7 @@ class AmbienteMonstervale(gym.Env):
         if self._acoes_nesta_construcao >= self.max_acoes_por_construcao:
             return mascara
         for k, classe in enumerate(CLASSES):
-            if not self._classes_liberadas[k] or sim.ouro < sim.custo_humano(classe):
+            if not self._liberadas_partida[k] or sim.ouro < sim.custo_humano(classe):
                 continue
             for x, y in self.mapa.construiveis:
                 if sim.humano_em((x, y)) is None:
@@ -221,6 +251,8 @@ class AmbienteMonstervale(gym.Env):
         y, x = divmod(celula, COLUNAS)
         if tipo < len(CLASSES):
             ok = self.sim.posicionar(CLASSES[tipo], (x, y)) is not None
+            if ok:
+                self._colocou[tipo] += 1
         elif tipo == TIPO_MELHORAR:
             ok = self.sim.melhorar(self.sim.humano_em((x, y)))
         else:
@@ -277,7 +309,7 @@ class AmbienteMonstervale(gym.Env):
              sim.vidas / sim.vidas_iniciais(),
              sim.ondas_iniciadas() / sim.total_ondas()],
             [previa.get(m, 0) / ESCALA_MONSTROS for m in MONSTROS],
-            self._classes_liberadas,
+            self._liberadas_partida,
             self._custos / ESCALA_CUSTO,
             [sim.bonus_chamada_antecipada() / ESCALA_BONUS,
              (self.max_acoes_por_construcao - self._acoes_nesta_construcao) / self.max_acoes_por_construcao],
@@ -286,6 +318,7 @@ class AmbienteMonstervale(gym.Env):
 
     def _info(self) -> dict[str, Any]:
         sim = self.sim
+        colocou = {f"colocou_{c}": int(self._colocou[k]) for k, c in enumerate(CLASSES) if self._classes_liberadas[k]}
         return {
             "fase": self.fase,
             "quadro": self.quadro,
@@ -294,6 +327,8 @@ class AmbienteMonstervale(gym.Env):
             "ouro": sim.ouro,
             "estado": sim.estado,
             "estrelas": sim.estrelas() if sim.estado == "won" else 0,
+            "bloqueio": 0.0 if self._bloqueada is None else 1.0,
+            **colocou,
         }
 
     # --- Visualização e gravação -------------------------------------------------

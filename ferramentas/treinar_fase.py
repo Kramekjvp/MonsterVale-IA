@@ -10,6 +10,7 @@ Uso:
   uv run python ferramentas/treinar_fase.py --fase level_01 --passos 2000000 --nome f1_s1
   uv run python ferramentas/treinar_fase.py --nome f1_s1 --retomar     # continua de onde parou, com a config salva
   uv run python ferramentas/treinar_fase.py --fase level_02 --nome f2 --partir-de resultados/m6/level_01_rede_1M.pt --parar-em 0.95
+  uv run python ferramentas/treinar_fase.py --fase level_02 --nome f2 --bloquear warrior --fracao-bloqueio 0.25
   uv run tensorboard --logdir resultados/treinos
   uv run python ferramentas/avaliar_agente.py resultados/treinos/f1_s1/melhor_rede.pt --fase level_01 --processos 8
 """
@@ -44,13 +45,30 @@ def avaliar_gulosa(rede, passo: int, fase: str) -> dict:
     return {
         "retorno": r["retorno"], "estrelas": r["estrelas"], "vidas": r["vidas"],
         "onda": r["onda"], "venceu": float(r["estado"] == "won"),
+        **{c: float(v) for c, v in r.items() if c.startswith("colocou_")},
     }
+
+
+def ler_ambiente(pasta: Path) -> dict:
+    """fase, bloqueio e fracao_bloqueio do treino salvo. Treinos antigos só têm fase.txt (sem bloqueio)."""
+    arquivo = pasta / "ambiente.json"
+    if arquivo.exists():
+        dados = json.loads(arquivo.read_text(encoding="utf-8"))
+        return {"fase": dados["fase"], "bloqueio": tuple(dados.get("bloqueio", ())),
+                "fracao_bloqueio": float(dados.get("fracao_bloqueio", 0.0))}
+    fase = (pasta / "fase.txt").read_text(encoding="utf-8").strip()
+    return {"fase": fase, "bloqueio": (), "fracao_bloqueio": 0.0}
 
 
 def principal() -> None:
     import torch
 
     from monstervale_ia.ppo import ConfigPPO, treinar
+
+    # No Windows, com a saída redirecionada (> log.txt), o padrão é cp1252, que não tem ★ nem →.
+    # Antes do parse_args: o --help também escreve na saída.
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8")
 
     parser = argparse.ArgumentParser()
     parser.add_argument("--fase", default="level_01")
@@ -68,24 +86,29 @@ def principal() -> None:
     parser.add_argument("--parar-em", type=float, default=0.0,
                         help="para quando janela/tres_estrelas >= x e a avaliação gulosa tirar 3★ (0 = não para)")
     parser.add_argument("--janela", type=int, default=200, help="partidas da janela de treino")
+    parser.add_argument("--bloquear", action="append", default=[], metavar="CLASSE",
+                        help="classe que pode ficar bloqueada (exploração forçada; pode repetir; ex.: warrior)")
+    parser.add_argument("--fracao-bloqueio", type=float, default=0.0,
+                        help="fração ≈ de partidas de treino com uma classe de --bloquear bloqueada (0 = nenhuma)")
     parser.add_argument("--retomar", action="store_true",
                         help="continua o treino da pasta com a config e a fase salvas (os outros argumentos são ignorados)")
     args = parser.parse_args()
-    # No Windows, com a saída redirecionada (> log.txt), o padrão é cp1252, que não tem ★ nem →.
-    sys.stdout.reconfigure(encoding="utf-8")
-    sys.stderr.reconfigure(encoding="utf-8")
 
     pasta = RAIZ / "resultados" / "treinos" / args.nome
     if args.retomar:
         # A config original manda (passos, ambientes, gamma...): retomar com outra mudaria o treino no meio.
         salva = json.loads((pasta / "config.json").read_text(encoding="utf-8"))
         config = ConfigPPO(**{**salva, "pasta": str(pasta)})
-        args.fase = (pasta / "fase.txt").read_text(encoding="utf-8").strip()  # a fase não está na ConfigPPO
+        ambiente = ler_ambiente(pasta)  # a fase e o bloqueio não estão na ConfigPPO
+        args.fase = ambiente["fase"]
         print(f"retomando {pasta.name} em {args.fase} com a config salva"
               f" ({config.total_passos} passos, {config.n_ambientes} ambientes)")
     else:
         pasta.mkdir(parents=True, exist_ok=True)
         (pasta / "fase.txt").write_text(args.fase, encoding="utf-8")
+        ambiente = {"fase": args.fase, "bloqueio": tuple(args.bloquear), "fracao_bloqueio": args.fracao_bloqueio}
+        (pasta / "ambiente.json").write_text(
+            json.dumps({**ambiente, "bloqueio": list(ambiente["bloqueio"])}, indent=2), encoding="utf-8")
         config = ConfigPPO(
             total_passos=args.passos, n_ambientes=args.ambientes, passos_por_coleta=args.passos_por_coleta,
             gamma=args.gamma, taxa_aprendizado=args.taxa, coef_entropia=args.entropia,
@@ -95,7 +118,8 @@ def principal() -> None:
             criterio_parada=({"janela/tres_estrelas": args.parar_em, "avaliacao/estrelas": 3} if args.parar_em > 0 else {}),
         )
     rede, historico = treinar(
-        functools.partial(AmbienteMonstervale, args.fase), TIPOS_POR_CELULA, config,
+        functools.partial(AmbienteMonstervale, args.fase, bloqueio=ambiente["bloqueio"],
+                          fracao_bloqueio=ambiente["fracao_bloqueio"]), TIPOS_POR_CELULA, config,
         avaliacao=functools.partial(avaliar_gulosa, fase=args.fase), retomar=args.retomar,
     )
     for h in historico:

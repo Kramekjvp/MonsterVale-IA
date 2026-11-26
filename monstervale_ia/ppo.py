@@ -38,7 +38,7 @@ import torch
 from torch import nn
 
 from monstervale_ia.rede import NOTA_PROIBIDA, RedePolitica
-from monstervale_ia.trabalhador import CHAVES_FINAIS, trabalhador
+from monstervale_ia.trabalhador import PREFIXO_COLOCOU, chave_final, trabalhador
 
 
 @dataclass
@@ -287,9 +287,18 @@ class Registro:
         self.escritor.add_scalar(nome, valor, passo)
         self.csv.write(f"{passo},{nome},{valor}\n")
 
+    def descarregar(self) -> None:
+        """Grava o CSV em disco já (senão ele só é descarregado a cada ~8 KB)."""
+        self.csv.flush()
+
     def fechar(self) -> None:
         self.escritor.close()
         self.csv.close()
+
+
+def selecionar_para_janela(partidas: list[dict]) -> list[dict]:
+    """Só as partidas SEM classe bloqueada contam para a janela, o critério de parada e a melhor rede."""
+    return [p for p in partidas if not p.get("bloqueio", 0.0)]
 
 
 def _salvar_checkpoint(
@@ -425,8 +434,8 @@ def treinar(
                     for i in np.flatnonzero(fim):
                         partida = {"retorno": float(retorno_corrente[i]), "passos": int(passos_corrente[i])}
                         final = info.get("final_info", {})
-                        for chave in CHAVES_FINAIS:
-                            if chave in final and final.get(f"_{chave}", np.ones(N, bool))[i]:
+                        for chave in final:
+                            if chave_final(chave) and final.get(f"_{chave}", np.ones(N, bool))[i]:
                                 partida[chave] = float(final[chave][i])
                         partidas_recentes.append(partida)
                         retorno_corrente[i] = 0.0
@@ -486,14 +495,17 @@ def treinar(
                 "variancia_explicada": float(variancia_explicada),
                 "taxa": otimizador.param_groups[0]["lr"],
             }
-            janela.extend(partidas_recentes)
+            janela.extend(selecionar_para_janela(partidas_recentes))
             if len(janela) == janela.maxlen and all("estrelas" in p for p in janela):
                 linha["janela/tres_estrelas"] = float(np.mean([p["estrelas"] == 3 for p in janela]))
                 linha["janela/vitorias"] = float(np.mean([p["estrelas"] >= 1 for p in janela]))
             if partidas_recentes:
                 linha["partidas"] = len(partidas_recentes)
-                for chave in partidas_recentes[0]:
+                for chave in dict.fromkeys(c for p in partidas_recentes for c in p):
                     linha[f"partida/{chave}"] = float(np.mean([p[chave] for p in partidas_recentes if chave in p]))
+                livres = selecionar_para_janela(partidas_recentes)
+                for chave in dict.fromkeys(c for p in livres for c in p if c.startswith(PREFIXO_COLOCOU)):
+                    linha[f"livre/{chave}"] = float(np.mean([p[chave] for p in livres if chave in p]))
                 partidas_recentes = []
             melhorou = False
             if avaliacao and config.avaliar_a_cada and atualizacao % config.avaliar_a_cada == 0:
@@ -516,6 +528,7 @@ def treinar(
             for chave, valor_l in linha.items():
                 if chave not in ("atualizacao", "passo") and np.isfinite(valor_l):
                     registro(chave, valor_l, passo_global)
+            registro.descarregar()
             historico.append(linha)
             # checkpoint também quando a melhor rede melhora: o "melhor" salvo nunca fica defasado
             if melhorou or (config.salvar_a_cada and atualizacao % config.salvar_a_cada == 0):
