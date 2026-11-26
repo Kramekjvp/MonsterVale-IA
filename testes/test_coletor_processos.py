@@ -1,6 +1,7 @@
 """Robustez do coletor assíncrono: filhos sem torch e erro rápido (em vez de travar) quando um filho morre."""
 
 import functools
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -107,3 +108,35 @@ def test_topo_dos_scripts_de_treino_nao_importa_torch(script):
     )
     r = subprocess.run([sys.executable, "-c", codigo], cwd=RAIZ, capture_output=True, text=True, encoding="utf-8")
     assert r.returncode == 0, r.stderr
+
+
+def test_filho_que_morre_antes_de_pegar_o_pipe_levanta_erro_rapido(tmp_path):
+    """Caso real do treino que travou 11 h: no spawn do Windows o filho importa o __main__ antes de pegar o
+    handle do pipe. Se morre ali, o pai ainda tem a cópia do handle e nunca recebe EOF: só is_alive() detecta."""
+    script = tmp_path / "filho_morre_no_import.py"
+    script.write_text(
+        "import os\n"
+        "if __name__ == '__mp_main__':\n"
+        "    os._exit(7)\n"
+        "\n"
+        "from monstervale_ia import mini_td as mt\n"
+        "from monstervale_ia.ppo import ColetorAssincrono\n"
+        "\n"
+        "if __name__ == '__main__':\n"
+        "    try:\n"
+        "        ColetorAssincrono(mt.MiniTD, 2, 1)\n"
+        "    except Exception as e:\n"
+        "        print(type(e).__name__, str(e))\n"
+        "    else:\n"
+        "        print('SemErro')\n",
+        encoding="utf-8",
+    )
+    try:
+        r = subprocess.run([sys.executable, str(script)], cwd=RAIZ, timeout=LIMITE,
+                           capture_output=True, encoding="utf-8",
+                           env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+    except subprocess.TimeoutExpired:
+        pytest.fail(f"o coletor travou por mais de {LIMITE} s com o filho morto antes de pegar o pipe")
+    assert r.stdout.startswith("RuntimeError"), (r.stdout, r.stderr)
+    assert "morreu na inicialização" in r.stdout, r.stdout
+    assert "código de saída 7" in r.stdout, r.stdout
