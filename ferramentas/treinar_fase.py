@@ -90,6 +90,10 @@ def principal() -> None:
                         help="classe que pode ficar bloqueada (exploração forçada; pode repetir; ex.: warrior)")
     parser.add_argument("--fracao-bloqueio", type=float, default=0.0,
                         help="fração ≈ de partidas de treino com uma classe de --bloquear bloqueada (0 = nenhuma)")
+    parser.add_argument("--bonus-novidade", type=float, default=0.0, metavar="B",
+                        help="β0 do bônus de novidade por contagem de composição de exército (0 = desligado)")
+    parser.add_argument("--bonus-ate", type=float, default=0.5, metavar="F",
+                        help="fração do total de passos em que o bônus de novidade chega a 0")
     parser.add_argument("--retomar", action="store_true",
                         help="continua o treino da pasta com a config e a fase salvas (os outros argumentos são ignorados)")
     args = parser.parse_args()
@@ -115,6 +119,7 @@ def principal() -> None:
             semente=args.semente, assincrono=True, dispositivo="auto", pasta=str(pasta),
             avaliar_a_cada=args.avaliar_a_cada, salvar_a_cada=args.salvar_a_cada, chave_melhor="janela/tres_estrelas",
             janela_partidas=args.janela, rede_inicial=args.partir_de,
+            bonus_novidade=args.bonus_novidade, bonus_novidade_ate=args.bonus_ate,
             criterio_parada=({"janela/tres_estrelas": args.parar_em, "avaliacao/estrelas": 3} if args.parar_em > 0 else {}),
         )
     rede, historico = treinar(

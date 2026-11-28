@@ -27,7 +27,7 @@ def trabalhador(conexao, fabrica_env, semente: int) -> None:
 
     Protocolo: primeiro manda ("pronto", diagnostico, obs, mascara) (o handshake, depois de
     criar e resetar o ambiente); depois, para cada ("passo", acao), manda
-    (obs, mascara, r, term, trunc, info_final). Em erro manda ("erro", traceback).
+    (obs, mascara, r, term, trunc, info_final, composicao_chamada). Em erro manda ("erro", traceback).
     """
     try:
         env = fabrica_env()
@@ -39,11 +39,13 @@ def trabalhador(conexao, fabrica_env, semente: int) -> None:
             if comando == "fechar":
                 break
             obs, r, term, trunc, info = env.step(acao)
+            # composição do exército na chamada de onda (-1: não foi chamada ou o ambiente não tem); lida antes do autoreset
+            composicao = int(getattr(getattr(env, "unwrapped", env), "composicao_chamada", -1))
             info_final = None
             if term or trunc:
                 info_final = {c: float(v) for c, v in info.items() if chave_final(c)}
                 obs, _ = env.reset()  # autoreset (SAME_STEP): o obs devolvido já é o da próxima partida
-            conexao.send((obs, np.asarray(env.action_masks(), dtype=bool), float(r), bool(term), bool(trunc), info_final))
+            conexao.send((obs, np.asarray(env.action_masks(), dtype=bool), float(r), bool(term), bool(trunc), info_final, composicao))
         env.close()
     except BaseException:  # noqa: BLE001 - o principal precisa saber por que o trabalhador morreu
         try:

@@ -23,6 +23,7 @@ https://github.com/vwxyzjn/cleanrl/blob/master/cleanrl/ppo.py
 from __future__ import annotations
 
 import json
+import math
 import multiprocessing as mp
 import os
 import time
@@ -71,6 +72,11 @@ class ConfigPPO:
     criterio_parada: dict = field(default_factory=dict)  # {métrica: mínimo}: todas atingidas = para o treino
     rede_inicial: str | None = None  # rede.pt/melhor_rede.pt de onde partir (ignorado ao retomar)
     rede: dict = field(default_factory=dict)  # argumentos extras de RedePolitica
+    # Bônus de novidade por contagem: recompensa intrínseca β/√N[composição] a cada chamada de onda, onde N conta
+    # quantas vezes a composição do exército (info["composicao"]) já enfrentou uma onda. β decai linearmente de
+    # bonus_novidade (β0) a 0 até a fração bonus_novidade_ate do total de passos. 0 = desligado.
+    bonus_novidade: float = 0.0
+    bonus_novidade_ate: float = 0.5
 
     @property
     def tamanho_lote(self) -> int:
@@ -122,6 +128,39 @@ def vantagens_gae(
         ultima = delta + gamma * lambd * continua * ultima
         vantagens[t] = ultima
     return vantagens, vantagens + valores
+
+
+class ContadorNovidade:
+    """Contagem global de composições de exército vistas e o bônus β/√N (processo principal).
+
+    Os descritores negativos (-1: sem chamada de onda, ou ambiente sem composição) nunca contam
+    nem recebem bônus.
+    """
+
+    def __init__(self, beta0: float, ate: float, total_passos: int) -> None:
+        self.beta0 = beta0
+        self.passos_ate_zero = ate * total_passos
+        self.contagens: dict[int, int] = {}
+
+    def beta(self, passo_global: int) -> float:
+        if self.passos_ate_zero <= 0:
+            return 0.0
+        return self.beta0 * max(0.0, 1.0 - passo_global / self.passos_ate_zero)
+
+    def bonificar(self, descritor: int, beta: float) -> float:
+        """Conta mais uma vez o descritor e devolve o bônus β/√N (0 para descritor negativo)."""
+        if descritor < 0:
+            return 0.0
+        n = self.contagens.get(descritor, 0) + 1
+        self.contagens[descritor] = n
+        return beta / math.sqrt(n)
+
+    def estado(self) -> dict[int, int]:
+        return dict(self.contagens)
+
+    def carregar(self, estado: dict | None) -> None:
+        """Checkpoints antigos (sem contador) passam None e começam vazios."""
+        self.contagens = {int(k): int(v) for k, v in (estado or {}).items()}
 
 
 class ColetorAssincrono:
@@ -198,8 +237,15 @@ class ColetorAssincrono:
             raise RuntimeError(f"erro no processo do ambiente {i} {quando}:\n{msg[1]}")
         return msg
 
-    def coletar(self, rede, T, grids, globais, mascaras, acoes, logprobs, recompensas, terminados, valores, disp):
-        """Enche os buffers [T, N]. Devolve as partidas que acabaram durante a coleta."""
+    def coletar(
+        self, rede, T, grids, globais, mascaras, acoes, logprobs, recompensas, terminados, valores, disp,
+        chamadas=None,
+    ):
+        """Enche os buffers [T, N]. Devolve as partidas que acabaram durante a coleta.
+
+        chamadas [T, N] (opcional, int): composição do exército se o passo foi "chamar onda", senão -1.
+        Com ele, cada partida devolvida ganha "_env" e "_t" (onde terminou), para o bônus de novidade.
+        """
         contador = np.zeros(self.n, dtype=int)
         prontos = list(range(self.n))
         pendentes: dict = {}
@@ -230,16 +276,20 @@ class ColetorAssincrono:
                         raise self._morreu(i, "durante a coleta")
             for conexao in prontas:
                 i = pendentes.pop(conexao)
-                obs, mascara_i, r, term, trunc, info_final = self._receber(i)
+                obs, mascara_i, r, term, trunc, info_final, composicao = self._receber(i)
                 t = contador[i]
                 fim = term or trunc
                 recompensas[t, i], terminados[t, i] = r, fim
+                if chamadas is not None:
+                    chamadas[t, i] = composicao
                 self.grid[i], self.glob[i], self.mascara[i] = obs["grid"], obs["global"], mascara_i
                 self.retorno_corrente[i] += r
                 self.passos_corrente[i] += 1
                 if fim:
                     partida = {"retorno": float(self.retorno_corrente[i]), "passos": int(self.passos_corrente[i])}
                     partida.update(info_final or {})
+                    if chamadas is not None:
+                        partida.update({"_env": int(i), "_t": int(t)})
                     partidas.append(partida)
                     self.retorno_corrente[i] = 0.0
                     self.passos_corrente[i] = 0
@@ -302,11 +352,12 @@ def selecionar_para_janela(partidas: list[dict]) -> list[dict]:
 
 
 def _salvar_checkpoint(
-    pasta: Path, rede, otimizador, atualizacao: int, passo_global: int, melhor, config, janela=()
+    pasta: Path, rede, otimizador, atualizacao: int, passo_global: int, melhor, config, janela=(), novidade=None
 ) -> None:
     estado = {
         "rede": rede.state_dict(), "otimizador": otimizador.state_dict(),
         "atualizacao": atualizacao, "passo_global": passo_global, "melhor": melhor, "janela": list(janela),
+        "novidade": dict(novidade or {}),
         "rng_numpy": np.random.get_state(), "rng_torch": torch.get_rng_state(),
         "rng_cuda": torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None,
         "config": asdict(config),
@@ -368,6 +419,7 @@ def treinar(
             _carregar_rede_inicial(rede, config)
         otimizador = torch.optim.Adam(rede.parameters(), lr=config.taxa_aprendizado, eps=1e-5)
 
+        novidade = ContadorNovidade(config.bonus_novidade, config.bonus_novidade_ate, config.total_passos)
         passo_global = 0
         janela: deque = deque(maxlen=max(1, config.janela_partidas))  # últimas partidas terminadas
         melhor = None  # melhor valor de config.chave_melhor visto na avaliação
@@ -376,6 +428,7 @@ def treinar(
             otimizador.load_state_dict(checkpoint["otimizador"])
             passo_global, melhor = checkpoint["passo_global"], checkpoint["melhor"]
             janela.extend(checkpoint.get("janela", []))
+            novidade.carregar(checkpoint.get("novidade"))
             np.random.set_state(checkpoint["rng_numpy"])
             torch.set_rng_state(checkpoint["rng_torch"])
             if checkpoint["rng_cuda"] is not None and torch.cuda.is_available():
@@ -389,6 +442,8 @@ def treinar(
         recompensas = np.zeros((T, N), dtype=np.float32)
         terminados = np.zeros((T, N), dtype=np.float32)
         valores = np.zeros((T, N), dtype=np.float32)
+        chamadas = np.full((T, N), -1, dtype=np.int64)  # composição na chamada de onda, -1 nos outros passos
+        retorno_intrinseco = np.zeros(N)  # bônus acumulado da partida em andamento de cada ambiente
 
         if config.assincrono:
             coletor = ColetorAssincrono(fabrica_env, N, semente_envs, config.tempo_inicializacao)
@@ -410,9 +465,13 @@ def treinar(
                 otimizador.param_groups[0]["lr"] = fracao * config.taxa_aprendizado
 
             # 1. COLETA ---------------------------------------------------------------
+            beta = novidade.beta(passo_global)  # fixo durante a coleta, pelo passo em que ela começa
+            chamadas[:] = -1
+            partidas_novas: list[dict] = []
             if config.assincrono:
-                partidas_recentes += coletor.coletar(
-                    rede, T, grids, globais, mascaras, acoes, logprobs, recompensas, terminados, valores, disp
+                partidas_novas += coletor.coletar(
+                    rede, T, grids, globais, mascaras, acoes, logprobs, recompensas, terminados, valores, disp,
+                    chamadas,
                 )
                 passo_global += N * T
                 grid, glob = coletor.observacao_atual(disp)
@@ -429,25 +488,49 @@ def treinar(
                     obs, r, term, trunc, info = envs.step(acao.cpu().numpy())
                     fim = np.logical_or(term, trunc)
                     recompensas[t], terminados[t] = r, fim
+                    chamadas[t] = [getattr(getattr(e, "unwrapped", e), "composicao_chamada", -1) for e in envs.envs]
                     retorno_corrente += r
                     passos_corrente += 1
                     for i in np.flatnonzero(fim):
-                        partida = {"retorno": float(retorno_corrente[i]), "passos": int(passos_corrente[i])}
+                        partida = {"retorno": float(retorno_corrente[i]), "passos": int(passos_corrente[i]),
+                                   "_env": int(i), "_t": t}
                         final = info.get("final_info", {})
                         for chave in final:
                             if chave_final(chave) and final.get(f"_{chave}", np.ones(N, bool))[i]:
                                 partida[chave] = float(final[chave][i])
-                        partidas_recentes.append(partida)
+                        partidas_novas.append(partida)
                         retorno_corrente[i] = 0.0
                         passos_corrente[i] = 0
                     grid, glob = _tensores(obs, disp)
                     mascara = torch.as_tensor(np.stack(envs.call("action_masks")), device=disp)
 
+            # 1b. BÔNUS DE NOVIDADE: só o GAE vê; o retorno da partida continua sendo o do jogo.
+            # Ordem determinística (t, depois ambiente), mesmo no assíncrono.
+            recompensas_gae = recompensas
+            bonus_medio = None
+            if config.bonus_novidade > 0:
+                bonus = np.zeros((T, N), dtype=np.float32)
+                por_fim = {(p["_env"], p["_t"]): p for p in partidas_novas}
+                for t in range(T):
+                    for i in range(N):
+                        bonus[t, i] = novidade.bonificar(int(chamadas[t, i]), beta)
+                        retorno_intrinseco[i] += bonus[t, i]
+                        if terminados[t, i]:
+                            por_fim[(i, t)]["retorno_intrinseco"] = float(retorno_intrinseco[i])
+                            retorno_intrinseco[i] = 0.0
+                recompensas_gae = recompensas + bonus
+                com_chamada = chamadas >= 0
+                if com_chamada.any():
+                    bonus_medio = float(bonus[com_chamada].mean())
+            for p in partidas_novas:
+                p.pop("_env"), p.pop("_t")
+            partidas_recentes += partidas_novas
+
             # 2. VANTAGEM (GAE) ---------------------------------------------------------
             with torch.no_grad():
                 _, valor_seguinte = rede(grid, glob)
             vantagens, retornos = vantagens_gae(
-                recompensas, valores, terminados, valor_seguinte.cpu().numpy(), config.gamma, config.lambda_gae
+                recompensas_gae, valores, terminados, valor_seguinte.cpu().numpy(), config.gamma, config.lambda_gae
             )
 
             # 3. ATUALIZAÇÃO ---------------------------------------------------------------
@@ -495,6 +578,11 @@ def treinar(
                 "variancia_explicada": float(variancia_explicada),
                 "taxa": otimizador.param_groups[0]["lr"],
             }
+            if config.bonus_novidade > 0:
+                linha["novidade/beta"] = beta
+                linha["novidade/descritores"] = float(len(novidade.contagens))
+                if bonus_medio is not None:
+                    linha["novidade/bonus_medio"] = bonus_medio
             janela.extend(selecionar_para_janela(partidas_recentes))
             if len(janela) == janela.maxlen and all("estrelas" in p for p in janela):
                 linha["janela/tres_estrelas"] = float(np.mean([p["estrelas"] == 3 for p in janela]))
@@ -532,7 +620,7 @@ def treinar(
             historico.append(linha)
             # checkpoint também quando a melhor rede melhora: o "melhor" salvo nunca fica defasado
             if melhorou or (config.salvar_a_cada and atualizacao % config.salvar_a_cada == 0):
-                _salvar_checkpoint(pasta, rede, otimizador, atualizacao, passo_global, melhor, config, janela)
+                _salvar_checkpoint(pasta, rede, otimizador, atualizacao, passo_global, melhor, config, janela, novidade.contagens)
             if parar:
                 ultima = atualizacao
                 break
@@ -540,7 +628,7 @@ def treinar(
         torch.save({"rede": rede.state_dict(), "config": asdict(config)}, pasta / "rede.pt")
         if ultima is None:
             ultima = max(atualizacao_inicial, config.atualizacoes)
-        _salvar_checkpoint(pasta, rede, otimizador, ultima, passo_global, melhor, config, janela)
+        _salvar_checkpoint(pasta, rede, otimizador, ultima, passo_global, melhor, config, janela, novidade.contagens)
         return rede, historico
     finally:
         registro.fechar()

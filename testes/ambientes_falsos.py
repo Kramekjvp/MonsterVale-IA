@@ -33,3 +33,23 @@ def fabrica_que_levanta():
 
 def fabrica_que_morre():
     os._exit(5)
+
+
+class ComComposicao(MiniTD):
+    """Mini-TD que finge ter composição: o descritor da chamada é 3 (ou 7 nas partidas ímpares)."""
+
+    composicao_chamada = -1
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.partidas = 0
+
+    def step(self, acao):
+        from monstervale_ia.mini_td import ACAO_CHAMAR
+
+        chamou = int(acao) == ACAO_CHAMAR
+        self.composicao_chamada = (3 if self.partidas % 2 == 0 else 7) if chamou else -1
+        resultado = super().step(acao)
+        if resultado[2] or resultado[3]:
+            self.partidas += 1
+        return resultado

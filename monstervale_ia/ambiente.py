@@ -124,6 +124,9 @@ class AmbienteMonstervale(gym.Env):
         self.fase = fase
         self.bloqueio = tuple(bloqueio)
         self.fracao_bloqueio = float(fracao_bloqueio)
+        # Composição do exército no momento da última chamada de onda (-1 se o último passo não foi
+        # chamada). O reset NÃO mexe: o autoreset do mesmo passo ainda precisa ler o valor.
+        self.composicao_chamada = -1
         self.max_acoes_por_construcao = max_acoes_por_construcao
         self.recompensas = recompensas
         self.gravar = gravar
@@ -192,6 +195,9 @@ class AmbienteMonstervale(gym.Env):
         if not self.action_masks()[acao]:
             raise ValueError(f"ação inválida agora: {acao_para_texto(acao)}")
         self.historico.append((self.quadro, acao))
+        # Os humanos só mudam durante a onda por morte e respawn: o exército que ENFRENTA a onda
+        # é o de antes da chamada.
+        self.composicao_chamada = self._composicao() if acao == ACAO_CHAMAR else -1
 
         if acao != ACAO_CHAMAR:
             self._construir(acao)
@@ -316,6 +322,13 @@ class AmbienteMonstervale(gym.Env):
         ]).astype(np.float32)
         return {"grid": grid, "global": globais}
 
+    def _composicao(self) -> int:
+        """Máscara de bits das combinações (classe, nível) presentes: bit = índice da classe × 3 + (nível − 1)."""
+        bits = 0
+        for humano in self.sim.humanos:
+            bits |= 1 << (CLASSES.index(humano.tipo) * 3 + humano.nivel - 1)
+        return bits
+
     def _info(self) -> dict[str, Any]:
         sim = self.sim
         colocou = {f"colocou_{c}": int(self._colocou[k]) for k, c in enumerate(CLASSES) if self._classes_liberadas[k]}
@@ -328,6 +341,7 @@ class AmbienteMonstervale(gym.Env):
             "estado": sim.estado,
             "estrelas": sim.estrelas() if sim.estado == "won" else 0,
             "bloqueio": 0.0 if self._bloqueada is None else 1.0,
+            "composicao": self._composicao(),
             **colocou,
         }
 
