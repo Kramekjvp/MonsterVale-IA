@@ -260,12 +260,21 @@ def _hash_pesos(rede) -> str:
 
 
 # Pesos do MiniTD (semente 1, 4 atualizações, 3 ambientes, 16 passos, rede pequena, CPU, síncrono) com β0 = 0,
-# medidos no commit anterior ao bônus de novidade. Para regenerar (se o PyTorch mudar de versão): rode
+# e 1 thread do torch (a soma em float32 depende do nº de threads), medidos no commit anterior ao bônus de novidade.
+# Para regenerar (se o PyTorch mudar de versão): rode
 # treinar(mt.MiniTD, mt.TIPOS_POR_CELULA, _config(pasta)) e imprima _hash_pesos(rede).
-HASH_DOURADO_BETA_ZERO = "bc33bb3be55e112112121c6a88fbbf3009b4bd482df2cd7607c89cd53ef3e179"
+HASH_DOURADO_BETA_ZERO = "d4763bad72fc212c92165b91b36d7f44f425d8781e7c692ba73bb8945d2509cb"
 
 
-def test_beta_zero_com_composicao_e_igual_ao_sem_composicao_e_ao_dourado(tmp_path):
+@pytest.fixture
+def uma_thread():
+    antes = torch.get_num_threads()
+    torch.set_num_threads(1)  # outros testes/agentes mexem nisso; o hash dourado vale para 1 thread
+    yield
+    torch.set_num_threads(antes)
+
+
+def test_beta_zero_com_composicao_e_igual_ao_sem_composicao_e_ao_dourado(tmp_path, uma_thread):
     r1, h1 = treinar(ComComposicao, mt.TIPOS_POR_CELULA, _config(tmp_path / "a"))
     r2, h2 = treinar(mt.MiniTD, mt.TIPOS_POR_CELULA, _config(tmp_path / "b"))
     assert _iguais(_pesos(r1), _pesos(r2))  # a composição não pode mexer em nada com β0 = 0
