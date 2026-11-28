@@ -1,10 +1,12 @@
 """Bônus de novidade por contagem (exploração intrínseca por composição de exército)."""
 
+import hashlib
 import math
 
 import numpy as np
 import pytest
 import torch
+import gymnasium as gym
 from ambientes_falsos import ComComposicao
 
 from monstervale_ia import mini_td as mt
@@ -176,3 +178,103 @@ def test_checkpoint_antigo_sem_contador_comeca_vazio(tmp_path):
     _, hist = treinar(ComComposicao, mt.TIPOS_POR_CELULA,
                       _config(tmp_path, retomar=True, total_passos=4 * lote, bonus_novidade=0.2))
     assert hist and np.isfinite(hist[-1]["perda_valor"])
+
+
+# --- Ambiente real no SyncVectorEnv (autoreset SAME_STEP, como o ppo.py usa) -------------------
+
+
+def test_composicao_da_onda_final_sobrevive_ao_autoreset_do_mesmo_passo():
+    # Se o reset() zerasse composicao_chamada, a onda que fecha a partida perderia o descritor.
+    envs = gym.vector.SyncVectorEnv([lambda: AmbienteMonstervale("level_01")] * 1,
+                                    autoreset_mode=gym.vector.AutoresetMode.SAME_STEP)
+    envs.reset(seed=0)
+    env = envs.envs[0].unwrapped
+    envs.step(np.array([indice_acao(A, *env.mapa.celulas_junto_a_estrada()[0])]))
+    terminou = False
+    for _ in range(60):
+        esperada = env._composicao()
+        assert esperada == _bit(A, 1)
+        _, _, term, trunc, _ = envs.step(np.array([ACAO_CHAMAR]))
+        assert env.composicao_chamada == esperada  # lido depois do step, com o reset já feito
+        if term[0] or trunc[0]:
+            terminou = True
+            break
+        assert env.action_masks()[ACAO_CHAMAR]
+    assert terminou, "a partida deveria acabar (vitória ou derrota) dentro do limite de ondas"
+    assert env.sim.estado == "playing"  # o autoreset já aconteceu: o exército foi zerado, o descritor não
+    assert env._composicao() == 0
+
+
+# --- Contagens acumulam e vão no checkpoint ------------------------------------------------------
+
+
+class ContaChamadas(ComComposicao):
+    """ComComposicao que conta (em processo, só no modo síncrono) as chamadas de onda feitas."""
+
+    total = 0
+
+    def step(self, acao):
+        resultado = super().step(acao)
+        if self.composicao_chamada >= 0:
+            ContaChamadas.total += 1
+        return resultado
+
+
+def test_contagens_acumulam_entre_atualizacoes(tmp_path):
+    ContaChamadas.total = 0
+    treinar(ContaChamadas, mt.TIPOS_POR_CELULA,
+            _config(tmp_path, bonus_novidade=0.2, bonus_novidade_ate=1.0))  # 4 atualizações
+    contagens = torch.load(tmp_path / "checkpoint.pt", weights_only=False)["novidade"]
+    assert ContaChamadas.total > 4  # sanidade: mais de uma chamada por atualização
+    assert sum(contagens.values()) == ContaChamadas.total  # nada foi zerado no meio do treino
+
+
+def test_retomar_le_o_contador_salvo(tmp_path):
+    lote = 3 * 16
+    cfg = dict(total_passos=4 * lote, bonus_novidade=0.2, bonus_novidade_ate=1.0)
+
+    def queda(rede, passo):
+        raise KeyboardInterrupt
+
+    ContaChamadas.total = 0
+    with pytest.raises(KeyboardInterrupt):
+        treinar(ContaChamadas, mt.TIPOS_POR_CELULA,
+                _config(tmp_path, salvar_a_cada=1, avaliar_a_cada=3, **cfg), avaliacao=queda)
+    antes = torch.load(tmp_path / "checkpoint.pt", weights_only=False)["novidade"]
+    ContaChamadas.total = 0
+    treinar(ContaChamadas, mt.TIPOS_POR_CELULA, _config(tmp_path, retomar=True, **cfg))
+    depois = torch.load(tmp_path / "checkpoint.pt", weights_only=False)["novidade"]
+    assert ContaChamadas.total > 0
+    assert sum(depois.values()) == sum(antes.values()) + ContaChamadas.total
+
+
+# --- β0 = 0 é o comportamento de antes ---------------------------------------------------------
+
+
+def _hash_pesos(rede) -> str:
+    h = hashlib.sha256()
+    for nome, v in rede.state_dict().items():
+        h.update(nome.encode())
+        h.update(v.cpu().contiguous().numpy().tobytes())
+    return h.hexdigest()
+
+
+# Pesos do MiniTD (semente 1, 4 atualizações, 3 ambientes, 16 passos, rede pequena, CPU, síncrono) com β0 = 0,
+# medidos no commit anterior ao bônus de novidade. Para regenerar (se o PyTorch mudar de versão): rode
+# treinar(mt.MiniTD, mt.TIPOS_POR_CELULA, _config(pasta)) e imprima _hash_pesos(rede).
+HASH_DOURADO_BETA_ZERO = "bc33bb3be55e112112121c6a88fbbf3009b4bd482df2cd7607c89cd53ef3e179"
+
+
+def test_beta_zero_com_composicao_e_igual_ao_sem_composicao_e_ao_dourado(tmp_path):
+    r1, h1 = treinar(ComComposicao, mt.TIPOS_POR_CELULA, _config(tmp_path / "a"))
+    r2, h2 = treinar(mt.MiniTD, mt.TIPOS_POR_CELULA, _config(tmp_path / "b"))
+    assert _iguais(_pesos(r1), _pesos(r2))  # a composição não pode mexer em nada com β0 = 0
+    assert [h.get("perda_valor") for h in h1] == [h.get("perda_valor") for h in h2]
+    assert [h.get("perda_politica") for h in h1] == [h.get("perda_politica") for h in h2]
+    # nenhum sorteio extra de torch: só o hash dourado pega isso
+    assert _hash_pesos(r2) == HASH_DOURADO_BETA_ZERO
+    # nenhum sorteio extra do numpy global (o treino só o semeia): o estado é o do seed recém-feito
+    estado = np.random.get_state()
+    np.random.seed(1)
+    esperado = np.random.get_state()
+    assert estado[0] == esperado[0] and np.array_equal(estado[1], esperado[1]) and estado[2:] == esperado[2:]
