@@ -3,6 +3,7 @@
 import functools
 import hashlib
 import json
+import pickle
 import sys
 import time
 from pathlib import Path
@@ -10,7 +11,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 import torch
-from ambientes_tardios import ComTardia
+from ambientes_tardios import ComTardia, ComTardiaVencida
 
 from monstervale_ia import mini_td as mt
 from monstervale_ia.ambiente import ACAO_CHAMAR, AmbienteMonstervale, TIPOS_POR_CELULA
@@ -192,6 +193,77 @@ def test_a_copia_e_independente():
     assert env._catalogo == carregar_catalogo() and env._dados_fase == carregar_fase("level_02")
 
 
+def test_instantaneo_nao_muda_quando_a_original_continua_e_perde_no_meio_de_uma_onda():
+    """Sem invencibilidade: a original segue chamando ondas até perder; o instantâneo (inclusive ondas ativas,
+    monstros e os bloqueados de cada humano) tem que ficar byte a byte igual e reproduzir a continuação."""
+    env = AmbienteMonstervale("level_02", inicio_tardio=1.0, onda_inicio_tardio=3, max_instantaneos=1)
+    env.reset(seed=0)  # sem invencível: a partida pode ser perdida
+    rng = np.random.default_rng(1)
+    while not env._instantaneos:
+        _, _, term, trunc, _ = env.step(_acao_aleatoria(env, rng))
+        assert not (term or trunc)
+    sim_salvo, quadro = env._instantaneos[0]
+    antes = pickle.dumps(sim_salvo)
+    assert sim_salvo.humanos  # há quem bloqueie
+    # a original continua, só chamando ondas (e melhorando/pondo nada), até perder
+    acoes, estado_final = [], None
+    for _ in range(400):
+        acao = ACAO_CHAMAR if env.action_masks()[ACAO_CHAMAR] else int(np.flatnonzero(env.action_masks())[0])
+        acoes.append(acao)
+        _, _, term, trunc, info = env.step(acao)
+        if term or trunc:
+            estado_final = info["estado"]
+            break
+    assert estado_final == "lost" and len(acoes) >= 2
+    assert pickle.dumps(sim_salvo) == antes
+    # reproduz a continuação a partir do instantâneo: mesmo fim, e o instantâneo segue intacto
+    outra = AmbienteMonstervale("level_02", inicio_tardio=1.0, onda_inicio_tardio=3)
+    outra._instantaneos = [(sim_salvo, quadro)]
+    outra.reset(seed=5)
+    for acao in acoes:
+        _, _, term, trunc, info = outra.step(acao)
+    assert (term, info["estado"], info["quadro"]) == (True, "lost", env.quadro)
+    assert pickle.dumps(sim_salvo) == antes
+
+
+def test_a_copia_so_compartilha_com_a_origem_os_dados_estaticos_e_as_rotas():
+    env = _env_tardio(onda_inicio_tardio=3)
+    rng = np.random.default_rng(1)
+    while not env._instantaneos:
+        _jogar_ondas(env, rng, 1)
+    copia, _ = env._instantaneos[0]
+    compartilhados = []
+
+    def ids(o):
+        pilha = [o]
+        resultado = {}
+        while pilha:
+            x = pilha.pop()
+            if id(x) in resultado or isinstance(x, (str, bytes, int, float, bool, type(None), type)):
+                continue
+            resultado[id(x)] = x
+            if isinstance(x, dict):
+                pilha.extend(x.keys()); pilha.extend(x.values())
+            elif isinstance(x, (list, tuple, set, frozenset)):
+                pilha.extend(x)
+            elif hasattr(x, "__dict__"):
+                pilha.extend(vars(x).values())
+            elif hasattr(x, "__slots__"):
+                pilha.extend(getattr(x, n) for n in x.__slots__ if hasattr(x, n))
+        return resultado
+
+    permitido = set(env._memo_estatico)
+    for estatico in (env._catalogo, env._dados_fase, *env.sim.rotas):  # dados estáticos e rotas: imutáveis
+        permitido |= set(ids(estatico))
+    da_origem, da_copia = ids(env.sim), ids(copia)
+    for i, objeto in da_copia.items():
+        if i in da_origem and isinstance(objeto, (list, dict, set)) and i not in permitido:
+            compartilhados.append(type(objeto).__name__)
+    assert compartilhados == []
+    assert id(copia._ondas_ativas) not in da_origem and all(
+        id(a.bloqueados) not in da_origem for a in copia.humanos)
+
+
 def test_so_captura_de_partidas_completas_e_a_partir_da_onda_pedida():
     env = AmbienteMonstervale("level_02", inicio_tardio=0.5, onda_inicio_tardio=3, max_instantaneos=8)
     env.reset(seed=0)
@@ -293,6 +365,7 @@ def test_selecionar_para_janela_ignora_tardias_e_bloqueadas():
 
 @pytest.mark.parametrize("assincrono", [False, True])
 def test_janela_partida_e_livre_ignoram_tardias_e_tardia_aparece(tmp_path, assincrono):
+    ComTardia.fechadas.clear()
     _, hist = treinar(ComTardia, mt.TIPOS_POR_CELULA, _config(tmp_path, assincrono=assincrono))
     com_tardia = [h for h in hist if "tardia/partidas" in h]
     assert com_tardia, "o ambiente falso tem partidas tardias: tardia/* deveria aparecer"
@@ -302,10 +375,23 @@ def test_janela_partida_e_livre_ignoram_tardias_e_tardia_aparece(tmp_path, assin
         assert h["tardia/onda"] >= 1
     # partida/* só vê as completas: nunca vem a chave de como começou
     assert all("partida/inicio_tardio" not in h and "partida/onda_inicial" not in h for h in hist)
-    total_partidas = sum(h.get("partidas", 0) for h in hist) + sum(h.get("tardia/partidas", 0) for h in hist)
-    assert total_partidas >= 6
-    # a tardia valeria 1 partida a cada 3: as completas são ~2/3 do total
-    assert sum(h.get("partidas", 0) for h in hist) < total_partidas
+    completas = sum(h.get("partidas", 0) for h in hist)
+    tardias = sum(h.get("tardia/partidas", 0) for h in hist)
+    assert completas >= 3 and tardias >= 1
+    # partida/* só vê as completas (onda deslocada +50 e retorno +1000 só nas tardias): nunca se misturam
+    for h in hist:
+        if "partida/onda" in h:
+            assert h["partida/onda"] < ComTardia.DESLOCA_ONDA and h["partida/retorno"] < ComTardia.BONUS_RETORNO / 2
+        if "tardia/onda" in h:
+            assert h["tardia/onda"] >= ComTardia.DESLOCA_ONDA
+    if not assincrono:
+        # contagem independente (o registro do próprio ambiente falso): cada partida fechada cai num só grupo
+        assert completas == ComTardia.fechadas.count(False) and tardias == ComTardia.fechadas.count(True)
+        assert completas + tardias == len(ComTardia.fechadas)
+        # a média de partida/onda é a ponderada só das completas (a de tardia/onda, só das tardias)
+        for h in hist:
+            if "partida/onda" in h and "tardia/onda" in h:
+                assert h["partida/onda"] != h["tardia/onda"]
 
 
 def test_sem_tardias_nao_ha_metricas_tardia_e_partida_e_a_de_antes(tmp_path):
@@ -315,9 +401,14 @@ def test_sem_tardias_nao_ha_metricas_tardia_e_partida_e_a_de_antes(tmp_path):
 
 
 def test_a_janela_so_conta_partidas_completas(tmp_path):
-    # janela de 4: se as tardias entrassem, partidas completas somariam menos que 4 por mais tempo
-    _, h_com = treinar(ComTardia, mt.TIPOS_POR_CELULA, _config(tmp_path / "a", janela_partidas=3, total_passos=8 * 3 * 24))
-    assert any("janela/vitorias" in h for h in h_com)
+    # completas terminam sem estrelas e tardias com 3: se alguma tardia entrasse na janela, a taxa sairia de 0
+    ComTardia.fechadas.clear()
+    _, hist = treinar(ComTardiaVencida, mt.TIPOS_POR_CELULA,
+                      _config(tmp_path / "a", janela_partidas=3, total_passos=8 * 3 * 24))
+    com_janela = [h for h in hist if "janela/vitorias" in h]
+    assert com_janela
+    assert ComTardia.fechadas.count(True) >= 1  # houve tardias vitoriosas para contaminar a janela
+    assert all(h["janela/vitorias"] == 0.0 and h["janela/tres_estrelas"] == 0.0 for h in com_janela)
 
 
 def test_determinismo_com_semente_fixa_sincrono(tmp_path):
