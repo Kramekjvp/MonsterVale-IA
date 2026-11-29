@@ -12,6 +12,7 @@ Uso:
   uv run python ferramentas/treinar_fase.py --fase level_02 --nome f2 --partir-de resultados/m6/level_01_rede_1M.pt --parar-em 0.95
   uv run python ferramentas/treinar_fase.py --fase level_02 --nome f2 --bloquear warrior --fracao-bloqueio 0.25
   uv run python ferramentas/treinar_fase.py --fase level_02 --nome f2 --inicio-tardio 0.3 --onda-inicio 9
+  uv run python ferramentas/treinar_fase.py --fase level_02 --nome f2 --partir-de resultados/treinos/f2_imitacao/rede_imitada.pt --imitacao-coef 0.5 --imitacao-ate 0.5
   uv run tensorboard --logdir resultados/treinos
   uv run python ferramentas/avaliar_agente.py resultados/treinos/f1_s1/melhor_rede.pt --fase level_01 --processos 8
 """
@@ -114,6 +115,14 @@ def principal() -> None:
                         help="β0 do bônus de novidade por contagem de composição de exército (0 = desligado)")
     parser.add_argument("--bonus-ate", type=float, default=0.5, metavar="F",
                         help="fração do total de passos em que o bônus de novidade chega a 0")
+    parser.add_argument("--imitacao-coef", type=float, default=0.0, metavar="C",
+                        help="peso da perda auxiliar de imitação das partidas humanas (0 = desligada)")
+    parser.add_argument("--imitacao-ate", type=float, default=0.5, metavar="F",
+                        help="fração do total de passos em que o peso da imitação chega a 0")
+    parser.add_argument("--imitacao-fase", default=None, metavar="FASE",
+                        help="fase das partidas humanas a imitar (padrão: --fase)")
+    parser.add_argument("--imitacao-estrelas", type=int, default=3, metavar="K",
+                        help="estrelas mínimas da repetição no ambiente para a partida humana virar demonstração")
     parser.add_argument("--retomar", action="store_true",
                         help="continua o treino da pasta com a config e a fase salvas (os outros argumentos são ignorados)")
     args = parser.parse_args()
@@ -143,6 +152,9 @@ def principal() -> None:
             avaliar_a_cada=args.avaliar_a_cada, salvar_a_cada=args.salvar_a_cada, chave_melhor="janela/tres_estrelas",
             janela_partidas=args.janela, rede_inicial=args.partir_de,
             bonus_novidade=args.bonus_novidade, bonus_novidade_ate=args.bonus_ate,
+            coef_imitacao=args.imitacao_coef, imitacao_ate=args.imitacao_ate,
+            demos_imitacao=({"fase": args.imitacao_fase or args.fase, "estrelas_minimas": args.imitacao_estrelas}
+                            if args.imitacao_coef > 0 else None),
             criterio_parada=({"janela/tres_estrelas": args.parar_em, "avaliacao/estrelas": 3} if args.parar_em > 0 else {}),
         )
     rede, historico = treinar(

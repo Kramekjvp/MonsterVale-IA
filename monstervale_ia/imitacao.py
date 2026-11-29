@@ -1,0 +1,268 @@
+"""Imitação: aprender com as partidas humanas antes (ou durante) o PPO.
+
+Ideia: o PPO sozinho estagna na Fase 2 (só guerreiros), mas os humanos vencem com magos melhorados
+numa casa-chave. Em vez de esperar o acaso descobrir isso, copiamos o humano (clonagem de
+comportamento): a rede aprende a prever a ação do humano em cada situação, com a mesma máscara de
+ações do PPO, e depois o PPO refina.
+
+Como transformar uma partida humana em demonstração
+---------------------------------------------------
+O jogo grava as ações com o campo ``wave`` = ondas já iniciadas quando a ação foi feita. O ambiente só
+constrói com o tempo parado e avança chamando a onda, então a partida é REPETIDA no ambiente: antes de
+chamar a onda ``w + 1``, fazem-se as ações com ``wave == w`` (na ordem do arquivo), pulando as que a
+máscara proíbe (por exemplo, o humano gastou o ouro de outro jeito, ou passou do limite de ações por
+construção). Só serve de demonstração a repetição que VENCE: a que perde ensinaria a perder.
+Cada passo (observação, máscara, ação) vira um exemplo, inclusive os "chamar onda".
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+import torch
+
+from monstervale_ia.agentes import jogar
+from monstervale_ia.ambiente import (
+    ACAO_CHAMAR,
+    CELULAS,
+    CLASSES,
+    TIPO_DISPENSAR,
+    TIPO_MELHORAR,
+    AmbienteMonstervale,
+    indice_acao,
+)
+from monstervale_ia.ppo import escolher, perda_imitacao
+
+RAIZ = Path(__file__).resolve().parent.parent
+PASTA_PARTIDAS = RAIZ / "jogo" / "tests" / "fixtures" / "partidas"
+SEMENTE_REPETICAO = 0
+
+
+@dataclass
+class Demonstracao:
+    """Uma partida humana repetida no ambiente: um exemplo por passo."""
+
+    arquivo: str
+    grid: np.ndarray  # [n, C, A, L] float32
+    globais: np.ndarray  # [n, G] float32
+    mascaras: np.ndarray  # [n, N_ACOES] bool
+    acoes: np.ndarray  # [n] int64
+    recompensas: np.ndarray  # [n] float64, as do ambiente
+    estado: str  # "won", "lost" ou "playing" (a repetição travou)
+    estrelas: int
+    vidas: int
+    feitas: int  # ações humanas que a máscara permitiu (sem contar chamar onda)
+    invalidas: int  # ações humanas que a máscara proibiu e foram puladas
+    resultado_humano: str = ""
+    estrelas_humano: int = 0
+    vidas_humano: int = 0
+
+    def __len__(self) -> int:
+        return len(self.acoes)
+
+    def retornos(self, gamma: float) -> np.ndarray:
+        """Retorno descontado a partir de cada passo: G_t = r_t + γ·G_{t+1}."""
+        g = np.zeros(len(self.recompensas))
+        acumulado = 0.0
+        for t in reversed(range(len(self.recompensas))):
+            acumulado = self.recompensas[t] + gamma * acumulado
+            g[t] = acumulado
+        return g
+
+    def resumo(self) -> dict:
+        return {
+            "arquivo": self.arquivo, "passos": len(self), "estado": self.estado, "estrelas": self.estrelas,
+            "vidas": self.vidas, "feitas": self.feitas, "invalidas": self.invalidas,
+            "humano": {"resultado": self.resultado_humano, "estrelas": self.estrelas_humano, "vidas": self.vidas_humano},
+        }
+
+
+def _acao_humana(registro: dict) -> int:
+    x, y = registro["cell"]
+    if registro["action"] == "place":
+        return indice_acao(CLASSES.index(registro["unit"]), x, y)
+    return indice_acao(TIPO_MELHORAR if registro["action"] == "upgrade" else TIPO_DISPENSAR, x, y)
+
+
+def repetir_partida(fase: str, caminho: Path, semente: int = SEMENTE_REPETICAO) -> Demonstracao:
+    """Repete no ambiente a partida humana do arquivo (ver o texto do módulo)."""
+    dados = json.loads(Path(caminho).read_text(encoding="utf-8"))
+    por_onda: dict[int, list[dict]] = {}
+    for registro in dados["actions"]:
+        if registro["action"] in ("place", "upgrade", "dismiss"):
+            por_onda.setdefault(int(registro["wave"]), []).append(registro)
+
+    env = AmbienteMonstervale(fase)
+    env.reset(seed=semente)
+    grids, globais, mascaras, acoes, recompensas = [], [], [], [], []
+    feitas = invalidas = 0
+    terminou = False
+
+    def passo(acao: int) -> None:
+        nonlocal terminou
+        obs, mascara = env._observacao(), env.action_masks()
+        grids.append(obs["grid"]), globais.append(obs["global"]), mascaras.append(mascara), acoes.append(acao)
+        _, r, term, trunc, _ = env.step(acao)
+        recompensas.append(r)
+        terminou = term or trunc
+
+    onda = 0
+    while not terminou:
+        for registro in por_onda.get(onda, []):
+            acao = _acao_humana(registro)
+            if env.action_masks()[acao]:
+                passo(acao)
+                feitas += 1
+            else:
+                invalidas += 1
+        if not env.action_masks()[ACAO_CHAMAR]:
+            break  # não dá para chamar: a repetição trava (não deve acontecer)
+        passo(ACAO_CHAMAR)
+        onda += 1
+
+    return Demonstracao(
+        arquivo=Path(caminho).name,
+        grid=np.stack(grids), globais=np.stack(globais), mascaras=np.stack(mascaras),
+        acoes=np.array(acoes, dtype=np.int64), recompensas=np.array(recompensas),
+        estado=env.sim.estado, estrelas=env.sim.estrelas() if env.sim.estado == "won" else 0,
+        vidas=env.sim.vidas, feitas=feitas, invalidas=invalidas,
+        resultado_humano=dados.get("result", ""), estrelas_humano=int(dados.get("stars", 0)),
+        vidas_humano=int(dados.get("lives_final", 0)),
+    )
+
+
+def repeticoes(fase: str, pasta: Path | str = PASTA_PARTIDAS) -> list[Demonstracao]:
+    """Repete TODAS as partidas humanas da fase que terminaram (won/lost); ``closed``/``restarted`` ficam de fora."""
+    saida = []
+    for caminho in sorted(Path(pasta).glob(f"partida_*_{fase}.json")):
+        resultado = json.loads(caminho.read_text(encoding="utf-8")).get("result")
+        if resultado in ("won", "lost"):
+            saida.append(repetir_partida(fase, caminho))
+    return saida
+
+
+def aceitas(reps: list[Demonstracao], estrelas_minimas: int = 1) -> list[Demonstracao]:
+    """Só as repetições que venceram no ambiente com pelo menos ``estrelas_minimas`` estrelas."""
+    return [d for d in reps if d.estado == "won" and d.estrelas >= estrelas_minimas]
+
+
+def demonstracoes(fase: str, pasta: Path | str = PASTA_PARTIDAS, estrelas_minimas: int = 1) -> list[Demonstracao]:
+    """Demonstrações da fase: as partidas humanas cuja repetição no ambiente venceu com ≥ estrelas_minimas."""
+    return aceitas(repeticoes(fase, pasta), estrelas_minimas)
+
+
+# --- Treino ---------------------------------------------------------------------------------
+
+
+def empilhar(demos: list[Demonstracao], gamma: float, dispositivo: str | torch.device = "cpu"):
+    """Junta as demonstrações em tensores (grid, globais, máscara, ação, retorno descontado)."""
+    return (
+        torch.as_tensor(np.concatenate([d.grid for d in demos]), dtype=torch.float32, device=dispositivo),
+        torch.as_tensor(np.concatenate([d.globais for d in demos]), dtype=torch.float32, device=dispositivo),
+        torch.as_tensor(np.concatenate([d.mascaras for d in demos]), device=dispositivo),
+        torch.as_tensor(np.concatenate([d.acoes for d in demos]), device=dispositivo),
+        torch.as_tensor(np.concatenate([d.retornos(gamma) for d in demos]), dtype=torch.float32, device=dispositivo),
+    )
+
+
+def treinar_imitacao(
+    rede, demos: list[Demonstracao], epocas: int = 300, taxa: float = 1e-3, coef_valor: float = 0.0,
+    gamma: float = 0.999, semente: int = 1, dispositivo: str = "cpu", tamanho_minilote: int = 64,
+    parar_em_acuracia: float | None = None,
+) -> list[dict]:
+    """Clonagem de comportamento: entropia cruzada da ação humana sobre os logits MASCARADOS.
+
+    É a mesma distribuição do PPO (``rede.distribuicao``): a rede só divide probabilidade entre as ações
+    permitidas. Com ``coef_valor`` > 0, a cabeça de valor também aprende o retorno descontado da
+    demonstração. Determinístico dada a semente (CPU). Com ``parar_em_acuracia``, para na primeira época
+    cuja acurácia (medida durante a época) chega nesse valor. Devolve [{"epoca", "perda", "acuracia"}, ...].
+    """
+    if not demos:
+        raise ValueError("sem demonstrações para imitar")
+    disp = torch.device(dispositivo)
+    rede.to(disp).train()
+    grid, glob, mascara, acao, retorno = empilhar(demos, gamma, disp)
+    gerador = torch.Generator().manual_seed(semente)
+    otimizador = torch.optim.Adam(rede.parameters(), lr=taxa, eps=1e-5)
+    n = acao.shape[0]
+    historico = []
+    for epoca in range(1, epocas + 1):
+        ordem = torch.randperm(n, generator=gerador).to(disp)
+        perdas, acertos = [], 0.0
+        for inicio in range(0, n, tamanho_minilote):
+            ml = ordem[inicio:inicio + tamanho_minilote]
+            perda, acuracia = perda_imitacao(rede, grid[ml], glob[ml], mascara[ml], acao[ml])
+            if coef_valor > 0:
+                _, valor = rede(grid[ml], glob[ml])
+                perda = perda + coef_valor * 0.5 * ((valor - retorno[ml]) ** 2).mean()
+            otimizador.zero_grad()
+            perda.backward()
+            otimizador.step()
+            perdas.append(perda.item() * len(ml))
+            acertos += acuracia.item() * len(ml)
+        historico.append({"epoca": epoca, "perda": sum(perdas) / n, "acuracia": acertos / n})
+        if parar_em_acuracia is not None and acertos / n >= parar_em_acuracia:
+            break
+    rede.eval()
+    return historico
+
+
+@torch.no_grad()
+def acuracia(rede, demos: list[Demonstracao], dispositivo: str | torch.device = "cpu") -> float:
+    """Fração dos passos das demonstrações em que a ação mais provável (mascarada) é a do humano."""
+    grid, glob, mascara, acao, _ = empilhar(demos, 0.0, dispositivo)
+    return perda_imitacao(rede, grid, glob, mascara, acao)[1].item()
+
+
+# --- Demonstrações no PPO (perda auxiliar) -------------------------------------------------------
+
+
+def salvar_demos(demos: list[Demonstracao], caminho: Path | str) -> None:
+    torch.save({"demos": demos}, caminho)
+
+
+def carregar_demos(caminho: Path | str) -> list[Demonstracao]:
+    return torch.load(caminho, map_location="cpu", weights_only=False)["demos"]
+
+
+def tensores_das_demos(origem: str | dict, gamma: float, dispositivo):
+    """Tensores para a perda auxiliar do PPO. ``origem``: caminho de um arquivo de salvar_demos, ou
+    {"fase": ..., "estrelas_minimas": K} (repete as partidas humanas agora)."""
+    if isinstance(origem, dict):
+        demos = demonstracoes(origem["fase"], origem.get("pasta", PASTA_PARTIDAS), int(origem.get("estrelas_minimas", 1)))
+    else:
+        demos = carregar_demos(origem)
+    if not demos:
+        raise ValueError(f"nenhuma demonstração utilizável em {origem}")
+    return empilhar(demos, gamma, dispositivo)[:4]
+
+
+# --- Jogar com a rede ---------------------------------------------------------------------------
+
+
+def jogar_gulosa(rede, fase: str) -> dict:
+    """Uma partida gulosa (determinística) da rede: resultado e ações por tipo."""
+    rede.eval()
+    env = AmbienteMonstervale(fase)
+
+    def agir(e: AmbienteMonstervale, rng: np.random.Generator) -> int:
+        return escolher(rede, e._observacao(), e.action_masks(), True, rng)
+
+    r = jogar(env, agir, SEMENTE_REPETICAO)
+    contagem = {"melhorar": 0, "dispensar": 0, "chamar_onda": 0}
+    for _, acao in env.historico:
+        if acao == ACAO_CHAMAR:
+            contagem["chamar_onda"] += 1
+        elif acao // CELULAS == TIPO_MELHORAR:
+            contagem["melhorar"] += 1
+        elif acao // CELULAS == TIPO_DISPENSAR:
+            contagem["dispensar"] += 1
+    return {
+        "estado": r["estado"], "estrelas": r["estrelas"], "vidas": r["vidas"], "onda": r["onda"],
+        "retorno": r["retorno"],
+        "posicionou": {c.removeprefix("colocou_"): v for c, v in r.items() if c.startswith("colocou_")},
+        **contagem,
+    }

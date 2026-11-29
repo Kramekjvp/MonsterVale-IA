@@ -77,6 +77,13 @@ class ConfigPPO:
     # bonus_novidade (β0) a 0 até a fração bonus_novidade_ate do total de passos. 0 = desligado.
     bonus_novidade: float = 0.0
     bonus_novidade_ate: float = 0.5
+    # Perda auxiliar de imitação (para o PPO não esquecer o que a imitação ensinou): em cada minilote soma
+    # coef × entropia cruzada da ação humana num minilote de demonstrações. O coef decai linearmente a 0 até a
+    # fração imitacao_ate do total de passos. 0 = desligado. demos_imitacao: caminho de um arquivo salvo por
+    # imitacao.salvar_demos, ou {"fase": ..., "estrelas_minimas": K} (repete as partidas humanas ao começar).
+    coef_imitacao: float = 0.0
+    imitacao_ate: float = 0.5
+    demos_imitacao: str | dict | None = None
 
     @property
     def tamanho_lote(self) -> int:
@@ -85,6 +92,17 @@ class ConfigPPO:
     @property
     def atualizacoes(self) -> int:
         return max(1, self.total_passos // self.tamanho_lote)
+
+
+MINILOTE_IMITACAO = 64  # demonstrações por minilote do PPO na perda auxiliar
+
+
+def perda_imitacao(rede, grid, glob, mascara, acao) -> tuple[torch.Tensor, torch.Tensor]:
+    """Entropia cruzada da ação humana sobre os logits mascarados (os mesmos da política do PPO) e a acurácia."""
+    dist, _ = rede.distribuicao(grid, glob, mascara)
+    perda = -dist.log_prob(acao).mean()
+    acuracia = (dist.logits.argmax(-1) == acao).float().mean()
+    return perda, acuracia
 
 
 def escolher_dispositivo(nome: str) -> torch.device:
@@ -440,6 +458,15 @@ def treinar(
         otimizador = torch.optim.Adam(rede.parameters(), lr=config.taxa_aprendizado, eps=1e-5)
 
         novidade = ContadorNovidade(config.bonus_novidade, config.bonus_novidade_ate, config.total_passos)
+        demos = gerador_demos = None
+        if config.coef_imitacao > 0:
+            if config.demos_imitacao is None:
+                raise ValueError("coef_imitacao > 0 exige demos_imitacao")
+            from monstervale_ia.imitacao import tensores_das_demos  # aqui dentro: imitacao importa este módulo
+
+            demos = tensores_das_demos(config.demos_imitacao, config.gamma, disp)
+            # gerador próprio: o sorteio dos minilotes de demos não mexe no RNG global do treino
+            gerador_demos = torch.Generator().manual_seed(config.semente + 7919 * (atualizacao_inicial + 1))
         passo_global = 0
         janela: deque = deque(maxlen=max(1, config.janela_partidas))  # últimas partidas terminadas
         melhor = None  # melhor valor de config.chave_melhor visto na avaliação
@@ -486,6 +513,10 @@ def treinar(
 
             # 1. COLETA ---------------------------------------------------------------
             beta = novidade.beta(passo_global)  # fixo durante a coleta, pelo passo em que ela começa
+            coef_im = 0.0
+            if demos is not None and config.imitacao_ate > 0:  # decai linear a 0 em imitacao_ate × total_passos
+                coef_im = config.coef_imitacao * max(0.0, 1.0 - passo_global / (config.imitacao_ate * config.total_passos))
+            perdas_im, acuracias_im = [], []
             chamadas[:] = -1
             partidas_novas: list[dict] = []
             if config.assincrono:
@@ -580,6 +611,13 @@ def treinar(
                     perda_valor = 0.5 * ((valor - b_ret[ml]) ** 2).mean()
                     entropia = _entropia_mascarada(dist, b_mascara[ml]).mean()
                     perda = perda_politica - config.coef_entropia * entropia + config.coef_valor * perda_valor
+                    if coef_im > 0:
+                        n_demos = demos[0].shape[0]
+                        d = torch.randint(n_demos, (min(MINILOTE_IMITACAO, n_demos),), generator=gerador_demos).to(disp)
+                        perda_im, acuracia_im = perda_imitacao(rede, demos[0][d], demos[1][d], demos[2][d], demos[3][d])
+                        perda = perda + coef_im * perda_im
+                        perdas_im.append(perda_im.item())
+                        acuracias_im.append(acuracia_im.item())
 
                     otimizador.zero_grad()
                     perda.backward()
@@ -603,6 +641,11 @@ def treinar(
                 linha["novidade/descritores"] = float(len(novidade.contagens))
                 if bonus_medio is not None:
                     linha["novidade/bonus_medio"] = bonus_medio
+            if demos is not None:
+                linha["imitacao/coef"] = coef_im
+                if perdas_im:
+                    linha["imitacao/perda"] = float(np.mean(perdas_im))
+                    linha["imitacao/acuracia"] = float(np.mean(acuracias_im))
             janela.extend(selecionar_para_janela(partidas_recentes))
             if len(janela) == janela.maxlen and all("estrelas" in p for p in janela):
                 linha["janela/tres_estrelas"] = float(np.mean([p["estrelas"] == 3 for p in janela]))
