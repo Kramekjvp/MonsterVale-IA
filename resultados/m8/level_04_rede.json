@@ -1,0 +1,76 @@
+{
+  "rede": "resultados\\treinos\\f4_imitacao_ppo\\rede.pt",
+  "fase": "level_04",
+  "veredito": {
+    "dominada": true,
+    "gulosa_venceu_3_estrelas": true,
+    "tres_estrelas_sorteada": 0.95,
+    "minimo": 0.8
+  },
+  "gulosa": {
+    "fase": "level_04",
+    "agente": "rede gulosa",
+    "partidas": 1,
+    "vitorias": 1.0,
+    "tres_estrelas": 1.0,
+    "estrelas_media": 3.0,
+    "vidas_media": 20.0,
+    "onda_media": 13.0,
+    "retorno_medio": 2.5,
+    "minutos_medio": 10.221944444444444,
+    "ouro_medio": 258.0
+  },
+  "sorteada": {
+    "fase": "level_04",
+    "agente": "rede sorteada",
+    "partidas": 100,
+    "vitorias": 1.0,
+    "tres_estrelas": 0.95,
+    "estrelas_media": 2.94,
+    "vidas_media": 19.75,
+    "onda_media": 13.0,
+    "retorno_medio": 2.4575,
+    "minutos_medio": 10.237580555555557,
+    "ouro_medio": 258.37
+  },
+  "gulosa_perturbada": {
+    "fase": "level_04",
+    "agente": "rede gulosa, perturbada",
+    "partidas": 10,
+    "vitorias": 0.8,
+    "tres_estrelas": 0.1,
+    "estrelas_media": 1.4,
+    "vidas_media": 9.2,
+    "onda_media": 13.0,
+    "retorno_medio": 0.9446153846153846,
+    "minutos_medio": 10.355555555555556,
+    "ouro_medio": 276.9
+  },
+  "heuristico": {
+    "fase": "level_04",
+    "agente": "heurístico",
+    "partidas": 1,
+    "vitorias": 0.0,
+    "tres_estrelas": 0.0,
+    "estrelas_media": 0.0,
+    "vidas_media": 0.0,
+    "onda_media": 13.0,
+    "retorno_medio": -1.076923076923077,
+    "minutos_medio": 11.070277777777777,
+    "ouro_medio": 107.0
+  },
+  "comparacao_humano": {
+    "humano": {
+      "partida": "partida_2026-11-07_09-55-49_level_04.json",
+      "vidas": 20,
+      "estrelas": 3,
+      "ouro_final": 78,
+      "minutos": 10.433333333333334
+    },
+    "agente": {
+      "vidas": 20.0,
+      "ouro_final": 258.0,
+      "minutos": 10.221944444444444
+    }
+  }
+}
