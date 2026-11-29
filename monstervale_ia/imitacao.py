@@ -144,12 +144,12 @@ def repeticoes(fase: str, pasta: Path | str = PASTA_PARTIDAS) -> list[Demonstrac
     return saida
 
 
-def aceitas(reps: list[Demonstracao], estrelas_minimas: int = 1) -> list[Demonstracao]:
+def aceitas(reps: list[Demonstracao], estrelas_minimas: int = 3) -> list[Demonstracao]:
     """Só as repetições que venceram no ambiente com pelo menos ``estrelas_minimas`` estrelas."""
     return [d for d in reps if d.estado == "won" and d.estrelas >= estrelas_minimas]
 
 
-def demonstracoes(fase: str, pasta: Path | str = PASTA_PARTIDAS, estrelas_minimas: int = 1) -> list[Demonstracao]:
+def demonstracoes(fase: str, pasta: Path | str = PASTA_PARTIDAS, estrelas_minimas: int = 3) -> list[Demonstracao]:
     """Demonstrações da fase: as partidas humanas cuja repetição no ambiente venceu com ≥ estrelas_minimas."""
     return aceitas(repeticoes(fase, pasta), estrelas_minimas)
 
@@ -232,7 +232,7 @@ def tensores_das_demos(origem: str | dict, gamma: float, dispositivo):
     """Tensores para a perda auxiliar do PPO. ``origem``: caminho de um arquivo de salvar_demos, ou
     {"fase": ..., "estrelas_minimas": K} (repete as partidas humanas agora)."""
     if isinstance(origem, dict):
-        demos = demonstracoes(origem["fase"], origem.get("pasta", PASTA_PARTIDAS), int(origem.get("estrelas_minimas", 1)))
+        demos = demonstracoes(origem["fase"], origem.get("pasta", PASTA_PARTIDAS), int(origem.get("estrelas_minimas", 3)))
     else:
         demos = carregar_demos(origem)
     if not demos:

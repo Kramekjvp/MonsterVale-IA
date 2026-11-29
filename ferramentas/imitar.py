@@ -12,7 +12,7 @@ diferentes) a acurácia não chega a 100% e o treino roda as épocas todas.
 
 Uso:
   uv run python ferramentas/imitar.py --fase level_02 --partir-de resultados/m6/level_01_rede_1M.pt \\
-      --nome f2_imitacao --estrelas-minimas 1
+      --nome f2_imitacao --estrelas-minimas 3
   uv run python ferramentas/treinar_fase.py --fase level_02 --nome f2_pos --partir-de resultados/treinos/f2_imitacao/rede_imitada.pt
 """
 
@@ -64,6 +64,7 @@ def principal() -> None:
         sys.exit("nenhuma repetição venceu com as estrelas pedidas: nada para imitar")
     print(f"{len(demos)} demonstrações, {sum(len(d) for d in demos)} passos")
 
+    torch.manual_seed(args.semente)  # antes de criar a rede: sem --partir-de a inicialização é determinística
     if args.partir_de:
         dados = torch.load(args.partir_de, map_location="cpu", weights_only=False)
         config = dados["config"]
@@ -71,7 +72,6 @@ def principal() -> None:
     else:
         config = {"rede": {}}
         rede = criar_rede(AmbienteMonstervale(args.fase), TIPOS_POR_CELULA)
-    torch.manual_seed(args.semente)
 
     historico = im.treinar_imitacao(
         rede, demos, epocas=args.epocas, taxa=args.taxa, coef_valor=args.coef_valor, gamma=args.gamma,

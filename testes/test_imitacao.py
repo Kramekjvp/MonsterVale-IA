@@ -2,6 +2,9 @@
 
 import hashlib
 import json
+import sys
+from dataclasses import asdict
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -113,6 +116,23 @@ def test_imitacao_e_deterministica_com_semente(reps):
     (p1, h1), (p2, h2) = treinar_uma(), treinar_uma()
     assert h1 == h2 and all(torch.equal(p1[k], p2[k]) for k in p1)
     assert len(h1) == 5 and set(h1[0]) == {"epoca", "perda", "acuracia"}
+
+
+def test_coef_valor_faz_o_valor_aprender_os_retornos_descontados(reps):
+    demo = reps[MELHOR_HUMANA]
+    gamma = 0.9
+    alvo = torch.as_tensor(demo.retornos(gamma), dtype=torch.float32)
+    grid, glob = torch.as_tensor(demo.grid), torch.as_tensor(demo.globais)
+
+    def erro(rede):
+        with torch.no_grad():
+            return ((rede(grid, glob)[1] - alvo) ** 2).mean().item()
+
+    torch.manual_seed(5)
+    rede = _rede_nova(REDE_PEQUENA)
+    antes = erro(rede)
+    im.treinar_imitacao(rede, [demo], epocas=150, taxa=1e-2, coef_valor=1.0, gamma=gamma, semente=3)
+    assert erro(rede) < 0.3 * antes
 
 
 def test_coef_valor_mexe_so_na_cabeca_de_valor(reps):
@@ -279,3 +299,68 @@ def test_retomar_preserva_a_imitacao(tmp_path, arquivo_demos):
 def test_coef_positivo_sem_demos_da_erro(tmp_path):
     with pytest.raises(ValueError, match="demos_imitacao"):
         treinar(mt.MiniTD, mt.TIPOS_POR_CELULA, _config(tmp_path, coef_imitacao=0.5))
+
+
+# --- ferramentas/imitar.py e treinar_fase.py (pela linha de comando) ------------------------------------
+
+RAIZ = Path(__file__).resolve().parent.parent
+
+
+def _ferramenta(nome):
+    sys.path.insert(0, str(RAIZ / "ferramentas"))
+    try:
+        return __import__(nome)
+    finally:
+        sys.path.pop(0)
+
+
+def test_imitar_com_a_mesma_semente_salva_a_mesma_rede(tmp_path, monkeypatch):
+    script = _ferramenta("imitar")
+    monkeypatch.setattr(script, "RAIZ", tmp_path)
+    redes = []
+    for nome in ("a", "b"):
+        monkeypatch.setattr(sys, "argv", ["x", "--fase", "level_02", "--nome", nome, "--epocas", "2", "--semente", "4"])
+        torch.manual_seed(len(redes) + 100)  # estado global diferente: só a --semente pode valer
+        script.principal()
+        redes.append(torch.load(tmp_path / "resultados" / "treinos" / nome / "rede_imitada.pt", weights_only=False))
+    a, b = redes[0]["rede"], redes[1]["rede"]
+    assert a.keys() == b.keys() and all(torch.equal(a[k], b[k]) for k in a)
+    assert (tmp_path / "resultados" / "treinos" / "a" / "imitacao.json").exists()
+
+
+def test_treinar_fase_grava_e_retoma_as_flags_de_imitacao(tmp_path, monkeypatch):
+    import monstervale_ia.ppo as ppo
+    script = _ferramenta("treinar_fase")
+    monkeypatch.setattr(script, "RAIZ", tmp_path)
+    configs = []
+
+    def falso_treinar(fabrica, tipos, config, avaliacao=None, retomar=False):
+        configs.append(config)
+        return None, []
+
+    monkeypatch.setattr(ppo, "treinar", falso_treinar)
+    monkeypatch.setattr(sys, "argv", ["x", "--fase", "level_02", "--nome", "t", "--passos", "10",
+                                      "--imitacao-coef", "0.5", "--imitacao-ate", "0.3", "--imitacao-estrelas", "1"])
+    script.principal()
+    c = configs[-1]
+    assert (c.coef_imitacao, c.imitacao_ate) == (0.5, 0.3)
+    assert c.demos_imitacao == {"fase": "level_02", "estrelas_minimas": 1}
+    pasta = tmp_path / "resultados" / "treinos" / "t"
+    # treinar() de verdade grava o config.json; o falso não: grava-se a mesma coisa à mão
+    (pasta / "config.json").write_text(json.dumps(asdict(c)), encoding="utf-8")
+    monkeypatch.setattr(sys, "argv", ["x", "--nome", "t", "--retomar", "--imitacao-coef", "0.9"])
+    script.principal()
+    r = configs[-1]
+    assert (r.coef_imitacao, r.imitacao_ate) == (0.5, 0.3)
+    assert r.demos_imitacao == {"fase": "level_02", "estrelas_minimas": 1}
+
+
+def test_treinar_fase_sem_flag_de_imitacao_deixa_desligada(tmp_path, monkeypatch):
+    import monstervale_ia.ppo as ppo
+    script = _ferramenta("treinar_fase")
+    monkeypatch.setattr(script, "RAIZ", tmp_path)
+    configs = []
+    monkeypatch.setattr(ppo, "treinar", lambda fabrica, tipos, config, **kw: configs.append(config) or (None, []))
+    monkeypatch.setattr(sys, "argv", ["x", "--fase", "level_02", "--nome", "t", "--passos", "10"])
+    script.principal()
+    assert configs[-1].coef_imitacao == 0.0 and configs[-1].demos_imitacao is None
