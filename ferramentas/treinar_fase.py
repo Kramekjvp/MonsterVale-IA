@@ -77,6 +77,7 @@ def opcoes_do_ambiente(ambiente: dict) -> dict:
 def principal() -> None:
     import torch
 
+    from monstervale_ia.imitacao import PASTA_PARTIDAS
     from monstervale_ia.ppo import ConfigPPO, treinar
 
     # No Windows, com a saída redirecionada (> log.txt), o padrão é cp1252, que não tem ★ nem →.
@@ -123,6 +124,8 @@ def principal() -> None:
                         help="fase das partidas humanas a imitar (padrão: --fase)")
     parser.add_argument("--imitacao-estrelas", type=int, default=3, metavar="K",
                         help="estrelas mínimas da repetição no ambiente para a partida humana virar demonstração")
+    parser.add_argument("--pasta-partidas", default=str(PASTA_PARTIDAS), metavar="PASTA",
+                        help="pasta com as partidas partida_*_<fase>.json a imitar (padrão: as do jogo)")
     parser.add_argument("--retomar", action="store_true",
                         help="continua o treino da pasta com a config e a fase salvas (os outros argumentos são ignorados)")
     args = parser.parse_args()
@@ -153,7 +156,9 @@ def principal() -> None:
             janela_partidas=args.janela, rede_inicial=args.partir_de,
             bonus_novidade=args.bonus_novidade, bonus_novidade_ate=args.bonus_ate,
             coef_imitacao=args.imitacao_coef, imitacao_ate=args.imitacao_ate,
-            demos_imitacao=({"fase": args.imitacao_fase or args.fase, "estrelas_minimas": args.imitacao_estrelas}
+            demos_imitacao=({"fase": args.imitacao_fase or args.fase, "estrelas_minimas": args.imitacao_estrelas,
+                             # só entra quando diferente do padrão: a config (e os hashes) de antes não mudam
+                             **({"pasta": args.pasta_partidas} if Path(args.pasta_partidas) != PASTA_PARTIDAS else {})}
                             if args.imitacao_coef > 0 else None),
             criterio_parada=({"janela/tres_estrelas": args.parar_em, "avaliacao/estrelas": 3} if args.parar_em > 0 else {}),
         )

@@ -48,12 +48,14 @@ def principal() -> None:
     parser.add_argument("--gamma", type=float, default=0.999)
     parser.add_argument("--semente", type=int, default=1)
     parser.add_argument("--dispositivo", default="cpu")
+    parser.add_argument("--pasta-partidas", default=str(im.PASTA_PARTIDAS),
+                        help="pasta com as partidas partida_*_<fase>.json (padrão: as do jogo)")
     args = parser.parse_args()
 
     pasta = RAIZ / "resultados" / "treinos" / args.nome
     pasta.mkdir(parents=True, exist_ok=True)
 
-    reps = im.repeticoes(args.fase)
+    reps = im.repeticoes(args.fase, args.pasta_partidas)
     demos = im.aceitas(reps, args.estrelas_minimas)
     print(f"partidas humanas repetidas no ambiente ({args.fase}):")
     for d in reps:
@@ -88,6 +90,7 @@ def principal() -> None:
         "fase": args.fase, "estrelas_minimas": args.estrelas_minimas, "partir_de": args.partir_de,
         "epocas": args.epocas, "taxa": args.taxa, "coef_valor": args.coef_valor, "gamma": args.gamma,
         "semente": args.semente,
+        **({"pasta_partidas": args.pasta_partidas} if Path(args.pasta_partidas) != im.PASTA_PARTIDAS else {}),
         "repeticoes": [d.resumo() | {"usada": d in demos} for d in reps],
         "demos_usadas": [d.arquivo for d in demos],
         "historico": historico, "acuracia_final": final["acuracia"], "gulosa": gulosa,

@@ -90,6 +90,11 @@ def _acao_humana(registro: dict) -> int:
 def repetir_partida(fase: str, caminho: Path, semente: int = SEMENTE_REPETICAO) -> Demonstracao:
     """Repete no ambiente a partida humana do arquivo (ver o texto do módulo)."""
     dados = json.loads(Path(caminho).read_text(encoding="utf-8"))
+    return repetir_dados(fase, dados, Path(caminho).name, semente)
+
+
+def repetir_dados(fase: str, dados: dict, nome: str = "", semente: int = SEMENTE_REPETICAO) -> Demonstracao:
+    """Como ``repetir_partida``, mas sobre o JSON já lido (``nome`` vai para ``Demonstracao.arquivo``)."""
     por_onda: dict[int, list[dict]] = {}
     for registro in dados["actions"]:
         if registro["action"] in ("place", "upgrade", "dismiss"):
@@ -124,7 +129,7 @@ def repetir_partida(fase: str, caminho: Path, semente: int = SEMENTE_REPETICAO) 
         onda += 1
 
     return Demonstracao(
-        arquivo=Path(caminho).name,
+        arquivo=nome,
         grid=np.stack(grids), globais=np.stack(globais), mascaras=np.stack(mascaras),
         acoes=np.array(acoes, dtype=np.int64), recompensas=np.array(recompensas),
         estado=env.sim.estado, estrelas=env.sim.estrelas() if env.sim.estado == "won" else 0,
@@ -152,6 +157,100 @@ def aceitas(reps: list[Demonstracao], estrelas_minimas: int = 3) -> list[Demonst
 def demonstracoes(fase: str, pasta: Path | str = PASTA_PARTIDAS, estrelas_minimas: int = 3) -> list[Demonstracao]:
     """Demonstrações da fase: as partidas humanas cuja repetição no ambiente venceu com ≥ estrelas_minimas."""
     return aceitas(repeticoes(fase, pasta), estrelas_minimas)
+
+
+# --- Ajuste da partida humana (antecipar ações para a construção anterior) ---------------------------
+
+ACOES_DE_CONSTRUCAO = ("place", "upgrade", "dismiss")
+
+
+def antecipar(partida: dict, indices) -> dict:
+    """Cópia da partida com ``wave`` das ações de índice ``indices`` diminuído em 1 (feitas na construção
+    anterior). Só esses campos mudam; o original não é tocado. Só vale ação de construção com wave >= 1."""
+    copia = json.loads(json.dumps(partida))
+    for i in sorted(set(indices)):
+        registro = copia["actions"][i]
+        if registro["action"] not in ACOES_DE_CONSTRUCAO or int(registro["wave"]) < 1:
+            raise ValueError(f"ação {i} não pode ser antecipada: {registro}")
+        registro["wave"] = int(registro["wave"]) - 1
+    return copia
+
+
+def _resumo_repeticao(d: Demonstracao) -> dict:
+    return {"estado": d.estado, "estrelas": d.estrelas, "vidas": d.vidas, "feitas": d.feitas, "invalidas": d.invalidas}
+
+
+def _nota(d: Demonstracao) -> tuple:
+    """Quanto maior, melhor: vencer, depois estrelas, depois vidas."""
+    return (d.estado == "won", d.estrelas, d.vidas)
+
+
+def ajustar(
+    fase: str, partida: dict, largura: int = 4, max_antecipadas: int = 8, tempo_limite: float = 600.0,
+    max_avaliacoes: int | None = None, paciencia: int = 2, vidas_maximas: int | None = None, semente: int = SEMENTE_REPETICAO,
+    aviso=None,
+) -> dict:
+    """Busca em feixe do conjunto de ações a antecipar que maximiza (venceu, estrelas, vidas) da repetição.
+
+    Candidatas: ações de construção feitas no meio de onda (``wave`` >= 1). Cada rodada soma UMA candidata
+    a cada conjunto do feixe e fica com os ``largura`` melhores (empate: conjunto menor, depois índices
+    menores: determinístico); o feixe avança um nível por rodada, mesmo sem melhorar, porque o ganho
+    costuma exigir várias antecipações juntas. Para ao achar 3★ com ``vidas_maximas`` (padrão: as vidas finais do humano),
+    depois de ``paciencia`` rodadas sem melhorar o melhor, ao esgotar ``tempo_limite`` (s) ou ``max_avaliacoes``. Devolve
+    {"antecipadas", "repeticao", "avaliacoes", "segundos", "partida": JSON ajustado, com o campo "ajuste"}.
+    """
+    import time
+    inicio = time.monotonic()
+    if vidas_maximas is None:
+        vidas_maximas = int(partida.get("lives_final", 0))
+    candidatas = [i for i, r in enumerate(partida["actions"])
+                  if r["action"] in ACOES_DE_CONSTRUCAO and int(r["wave"]) >= 1]
+    cache: dict[tuple, Demonstracao] = {}
+
+    def avaliar(conjunto: tuple) -> Demonstracao:
+        if conjunto not in cache:
+            cache[conjunto] = repetir_dados(fase, antecipar(partida, conjunto), "", semente)
+        return cache[conjunto]
+
+    def ordem(conjunto: tuple) -> tuple:  # chave de ordenação: melhor primeiro
+        n = _nota(avaliar(conjunto))
+        return (-n[0], -n[1], -n[2], len(conjunto), conjunto)
+
+    def acabou() -> bool:
+        return time.monotonic() - inicio >= tempo_limite or (max_avaliacoes is not None and len(cache) >= max_avaliacoes)
+
+    def otimo(conjunto: tuple) -> bool:
+        d = avaliar(conjunto)
+        return d.estado == "won" and d.estrelas >= 3 and d.vidas >= vidas_maximas
+
+    melhor: tuple = ()
+    avaliar(melhor)
+    feixe = [melhor]
+    sem_melhora = 0
+    while not otimo(melhor) and not acabou() and len(feixe[0]) < max_antecipadas and sem_melhora < paciencia:
+        novos = set()
+        for base in feixe:
+            for c in candidatas:
+                if c in base or acabou():
+                    continue
+                novo = tuple(sorted(base + (c,)))
+                avaliar(novo)
+                novos.add(novo)
+        if not novos:
+            break
+        feixe = sorted(novos, key=ordem)[:largura]  # o feixe sempre avança um nível, mesmo sem melhorar
+        if ordem(feixe[0]) < ordem(melhor):
+            melhor, sem_melhora = feixe[0], 0
+            if aviso:
+                aviso(melhor, cache[melhor])
+        else:
+            sem_melhora += 1
+    d = cache[melhor]
+    resumo = _resumo_repeticao(d)
+    ajustada = antecipar(partida, melhor)
+    ajustada["ajuste"] = {"antecipadas": list(melhor), "original": "", "repeticao": resumo}
+    return {"antecipadas": list(melhor), "repeticao": resumo, "avaliacoes": len(cache),
+            "segundos": time.monotonic() - inicio, "partida": ajustada}
 
 
 # --- Treino ---------------------------------------------------------------------------------
