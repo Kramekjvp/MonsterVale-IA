@@ -172,6 +172,32 @@ def test_gulosa_da_rede_imitada_reproduz_a_demo_3_estrelas(rede_imitada):
     assert r["posicionou"]["mage"] >= 1 and r["melhorar"] >= 1
 
 
+@pytest.fixture(scope="module", params=["level_02", "level_03", "level_04"])
+def imitada_por_fase(request):
+    """Rede imitada como em ferramentas/imitar.py (padrões), nas demos de 3★ de cada fase."""
+    fase = request.param
+    demos = im.demonstracoes(fase, estrelas_minimas=3)
+    torch.manual_seed(1)
+    rede = criar_rede(AmbienteMonstervale(fase), TIPOS_POR_CELULA)
+    historico = im.treinar_imitacao(rede, demos, epocas=300, taxa=1e-3, semente=1, parar_em_acuracia=1.0)
+    return fase, rede, demos, historico
+
+
+def test_acuracia_real_apos_a_parada_e_100_por_cento_em_cada_fase(imitada_por_fase):
+    # a parada antecipada tem que olhar a rede FINAL da época, não os pesos de antes de cada passo do otimizador
+    _, rede, demos, historico = imitada_por_fase
+    assert demos and historico[-1]["epoca"] < 300
+    assert im.acuracia(rede, demos) == 1.0
+    assert historico[-1]["acuracia"] == im.acuracia(rede, demos)  # o histórico guarda a acurácia real
+
+
+def test_gulosa_da_rede_imitada_vence_3_estrelas_em_cada_fase(imitada_por_fase):
+    fase, rede, demos, _ = imitada_por_fase
+    r = im.jogar_gulosa(rede, fase)
+    assert (r["estado"], r["estrelas"]) == ("won", 3)
+    assert r["vidas"] >= 1 and r["vidas"] == max(d.vidas for d in demos)
+
+
 # --- Perda auxiliar no PPO ----------------------------------------------------------------------
 
 

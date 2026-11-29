@@ -178,7 +178,8 @@ def treinar_imitacao(
     É a mesma distribuição do PPO (``rede.distribuicao``): a rede só divide probabilidade entre as ações
     permitidas. Com ``coef_valor`` > 0, a cabeça de valor também aprende o retorno descontado da
     demonstração. Determinístico dada a semente (CPU). Com ``parar_em_acuracia``, para na primeira época
-    cuja acurácia (medida durante a época) chega nesse valor. Devolve [{"epoca", "perda", "acuracia"}, ...].
+    cuja acurácia chega nesse valor. A acurácia de cada época é medida DEPOIS dela, com os pesos finais
+    (modo eval, sobre todas as demonstrações), não durante os passos do otimizador. Devolve [{"epoca", "perda", "acuracia"}, ...].
     """
     if not demos:
         raise ValueError("sem demonstrações para imitar")
@@ -191,10 +192,10 @@ def treinar_imitacao(
     historico = []
     for epoca in range(1, epocas + 1):
         ordem = torch.randperm(n, generator=gerador).to(disp)
-        perdas, acertos = [], 0.0
+        perdas = []
         for inicio in range(0, n, tamanho_minilote):
             ml = ordem[inicio:inicio + tamanho_minilote]
-            perda, acuracia = perda_imitacao(rede, grid[ml], glob[ml], mascara[ml], acao[ml])
+            perda, _ = perda_imitacao(rede, grid[ml], glob[ml], mascara[ml], acao[ml])
             if coef_valor > 0:
                 _, valor = rede(grid[ml], glob[ml])
                 perda = perda + coef_valor * 0.5 * ((valor - retorno[ml]) ** 2).mean()
@@ -202,9 +203,12 @@ def treinar_imitacao(
             perda.backward()
             otimizador.step()
             perdas.append(perda.item() * len(ml))
-            acertos += acuracia.item() * len(ml)
-        historico.append({"epoca": epoca, "perda": sum(perdas) / n, "acuracia": acertos / n})
-        if parar_em_acuracia is not None and acertos / n >= parar_em_acuracia:
+        rede.eval()
+        with torch.no_grad():
+            acerto = perda_imitacao(rede, grid, glob, mascara, acao)[1].item()
+        rede.train()
+        historico.append({"epoca": epoca, "perda": sum(perdas) / n, "acuracia": acerto})
+        if parar_em_acuracia is not None and acerto >= parar_em_acuracia:
             break
     rede.eval()
     return historico
