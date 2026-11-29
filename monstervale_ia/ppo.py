@@ -347,8 +347,28 @@ class Registro:
 
 
 def selecionar_para_janela(partidas: list[dict]) -> list[dict]:
-    """Só as partidas SEM classe bloqueada contam para a janela, o critério de parada e a melhor rede."""
-    return [p for p in partidas if not p.get("bloqueio", 0.0)]
+    """Só as partidas completas e SEM classe bloqueada contam para a janela, o critério de parada e a melhor rede.
+
+    Partidas tardias (que começaram de um instantâneo, ``inicio_tardio``) ficam de fora: valem
+    só para as métricas ``tardia/*``.
+    """
+    return [p for p in partidas if not p.get("bloqueio", 0.0) and not p.get("inicio_tardio", 0.0)]
+
+
+# Chaves do info que descrevem COMO a partida começou; não viram a média ``partida/<chave>``.
+CHAVES_DE_INICIO = ("inicio_tardio", "onda_inicial")
+
+
+def metricas_tardias(partidas: list[dict]) -> dict[str, float]:
+    """tardia/partidas, tardia/vitorias e tardia/onda das partidas que começaram de um instantâneo (vazio se não houver)."""
+    tardias = [p for p in partidas if p.get("inicio_tardio", 0.0)]
+    if not tardias:
+        return {}
+    return {
+        "tardia/partidas": float(len(tardias)),
+        "tardia/vitorias": float(np.mean([p.get("estrelas", 0.0) >= 1 for p in tardias])),
+        "tardia/onda": float(np.mean([p["onda"] for p in tardias if "onda" in p])),
+    }
 
 
 def _salvar_checkpoint(
@@ -587,10 +607,14 @@ def treinar(
             if len(janela) == janela.maxlen and all("estrelas" in p for p in janela):
                 linha["janela/tres_estrelas"] = float(np.mean([p["estrelas"] == 3 for p in janela]))
                 linha["janela/vitorias"] = float(np.mean([p["estrelas"] >= 1 for p in janela]))
+            linha.update(metricas_tardias(partidas_recentes))
+            # partida/* e livre/*: só partidas completas (as tardias têm o próprio tardia/*)
+            completas = [p for p in partidas_recentes if not p.get("inicio_tardio", 0.0)]
+            if completas:
+                linha["partidas"] = len(completas)
+                for chave in dict.fromkeys(c for p in completas for c in p if c not in CHAVES_DE_INICIO):
+                    linha[f"partida/{chave}"] = float(np.mean([p[chave] for p in completas if chave in p]))
             if partidas_recentes:
-                linha["partidas"] = len(partidas_recentes)
-                for chave in dict.fromkeys(c for p in partidas_recentes for c in p):
-                    linha[f"partida/{chave}"] = float(np.mean([p[chave] for p in partidas_recentes if chave in p]))
                 livres = selecionar_para_janela(partidas_recentes)
                 for chave in dict.fromkeys(c for p in livres for c in p if c.startswith(PREFIXO_COLOCOU)):
                     linha[f"livre/{chave}"] = float(np.mean([p[chave] for p in livres if chave in p]))

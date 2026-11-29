@@ -40,6 +40,7 @@ sempre é melhor, mesmo sem vencer. Nada por abates nem por ouro.
 
 from __future__ import annotations
 
+import copy
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -117,7 +118,14 @@ class AmbienteMonstervale(gym.Env):
         render_mode: str | None = None,
         bloqueio: tuple[str, ...] = (),
         fracao_bloqueio: float = 0.0,
+        inicio_tardio: float = 0.0,
+        onda_inicio_tardio: int = 9,
+        max_instantaneos: int = 16,
     ) -> None:
+        if not 0.0 <= inicio_tardio <= 1.0:
+            raise ValueError(f"inicio_tardio deve estar em [0, 1], veio {inicio_tardio}")
+        if onda_inicio_tardio < 1 or max_instantaneos < 1:
+            raise ValueError("onda_inicio_tardio e max_instantaneos devem ser >= 1")
         desconhecidas = [c for c in bloqueio if c not in CLASSES]
         if desconhecidas:
             raise ValueError(f"classe(s) de bloqueio desconhecida(s): {desconhecidas}; use {CLASSES}")
@@ -128,6 +136,14 @@ class AmbienteMonstervale(gym.Env):
         # chamada). O reset NÃO mexe: o autoreset do mesmo passo ainda precisa ler o valor.
         self.composicao_chamada = -1
         self.max_acoes_por_construcao = max_acoes_por_construcao
+        # Início tardio (currículo): com gravar=True fica desligado, o relatório precisa da partida inteira.
+        self.inicio_tardio = 0.0 if gravar else float(inicio_tardio)
+        self.onda_inicio_tardio = int(onda_inicio_tardio)
+        self.max_instantaneos = int(max_instantaneos)
+        self._instantaneos: list[tuple[Simulacao, int]] = []  # (simulação, quadro) de fases de construção tardias
+        self._tardia = False  # esta partida começou de um instantâneo?
+        self._onda_inicial = 1
+        self._memo_estatico: dict[int, Any] | None = None
         self.recompensas = recompensas
         self.gravar = gravar
         self.render_mode = render_mode
@@ -165,14 +181,30 @@ class AmbienteMonstervale(gym.Env):
 
     def reset(self, *, seed: int | None = None, options: dict | None = None):
         super().reset(seed=seed)  # o jogo é determinístico; a semente só vale para quem sorteia ações
-        self.sim = Simulacao(self._catalogo, self._dados_fase)
+        # Só com inicio_tardio > 0 o gerador é consumido: com 0 o ambiente é idêntico ao de antes.
+        tardia = self.inicio_tardio > 0.0 and self.np_random.random() < self.inicio_tardio and bool(self._instantaneos)
+        self._tardia = tardia
+        self._onda_inicial = 1
+        if tardia:
+            sim, quadro = self._instantaneos[int(self.np_random.integers(len(self._instantaneos)))]
+            self.sim = self._copiar(sim)
+            self.quadro = quadro
+            self._onda_inicial = self.sim.ondas_iniciadas() + 1
+        else:
+            self.sim = Simulacao(self._catalogo, self._dados_fase)
+            self.quadro = 0
         self.sim.registrar_eventos = self.gravar
         self.relatorio = Relatorio(self.fase) if self.gravar else None
-        self.quadro = 0
         self._acoes_nesta_construcao = 0
         self.historico = []
         self._colocou = np.zeros(len(CLASSES), dtype=int)
-        self._sortear_bloqueio()
+        if tardia:
+            # Partida tardia não sorteia bloqueio: já começa com o exército montado (que pode ter as
+            # classes bloqueáveis) e a métrica tardia/* precisa de um jogo sem outra perturbação.
+            self._bloqueada = None
+            self._liberadas_partida = self._classes_liberadas
+        else:
+            self._sortear_bloqueio()
         return self._observacao(), self._info()
 
     def _sortear_bloqueio(self) -> None:
@@ -221,7 +253,51 @@ class AmbienteMonstervale(gym.Env):
             recompensa += self.recompensas.derrota * (faltavam / total)
         if (terminou or truncado) and self.relatorio is not None:
             self.relatorio.terminar(self.sim.estado, self.sim)
+        if not (terminou or truncado):
+            self._capturar_instantaneo()
         return self._observacao(), float(recompensa), terminou, truncado, self._info()
+
+    # --- Início tardio ------------------------------------------------------------
+
+    def _copiar(self, sim: Simulacao) -> Simulacao:
+        """Cópia profunda da simulação que compartilha os dados estáticos (catálogo, fase, rotas).
+
+        Esses objetos nunca são alterados durante a partida (os testes conferem), então copiá-los
+        só gastaria tempo e memória: cada instantâneo guarda apenas o que muda (humanos, ouro...).
+        """
+        if self._memo_estatico is None:
+            memo: dict[int, Any] = {}
+
+            def visitar(o: Any) -> None:
+                if isinstance(o, (dict, list)) and id(o) not in memo:
+                    memo[id(o)] = o
+                    for v in (o.values() if isinstance(o, dict) else o):
+                        visitar(v)
+
+            visitar(self._catalogo)
+            visitar(self._dados_fase)
+            self._memo_estatico = memo
+        memo = dict(self._memo_estatico)
+        for rota in sim.rotas:  # imutáveis depois de criadas
+            memo[id(rota)] = rota
+        return copy.deepcopy(sim, memo)
+
+    def _capturar_instantaneo(self) -> None:
+        """Guarda a fase de construção que começa agora, se for tardia (só de partidas completas).
+
+        Só vale depois de uma chamada de onda; o ambiente fica na construção com o campo limpo.
+        Não consome o gerador quando o reservatório ainda não está cheio.
+        """
+        if self.inicio_tardio <= 0.0 or self._tardia or self._bloqueada is not None or self.composicao_chamada < 0:
+            return
+        sim = self.sim
+        if sim.ondas_iniciadas() + 1 < self.onda_inicio_tardio or not sim.pode_chamar_onda():
+            return
+        item = (self._copiar(sim), self.quadro)
+        if len(self._instantaneos) < self.max_instantaneos:
+            self._instantaneos.append(item)
+        else:
+            self._instantaneos[int(self.np_random.integers(self.max_instantaneos))] = item
 
     def action_masks(self) -> np.ndarray:
         """Quais das 1981 ações são válidas agora (formato usado pelo MaskablePPO)."""
@@ -342,6 +418,9 @@ class AmbienteMonstervale(gym.Env):
             "estrelas": sim.estrelas() if sim.estado == "won" else 0,
             "bloqueio": 0.0 if self._bloqueada is None else 1.0,
             "composicao": self._composicao(),
+            # Neutros (False, 1) quando a partida começou do início: assim as chaves existem sempre.
+            "inicio_tardio": self._tardia,
+            "onda_inicial": self._onda_inicial,
             **colocou,
         }
 

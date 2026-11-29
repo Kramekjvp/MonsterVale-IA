@@ -11,6 +11,7 @@ Uso:
   uv run python ferramentas/treinar_fase.py --nome f1_s1 --retomar     # continua de onde parou, com a config salva
   uv run python ferramentas/treinar_fase.py --fase level_02 --nome f2 --partir-de resultados/m6/level_01_rede_1M.pt --parar-em 0.95
   uv run python ferramentas/treinar_fase.py --fase level_02 --nome f2 --bloquear warrior --fracao-bloqueio 0.25
+  uv run python ferramentas/treinar_fase.py --fase level_02 --nome f2 --inicio-tardio 0.3 --onda-inicio 9
   uv run tensorboard --logdir resultados/treinos
   uv run python ferramentas/avaliar_agente.py resultados/treinos/f1_s1/melhor_rede.pt --fase level_01 --processos 8
 """
@@ -50,14 +51,26 @@ def avaliar_gulosa(rede, passo: int, fase: str) -> dict:
 
 
 def ler_ambiente(pasta: Path) -> dict:
-    """fase, bloqueio e fracao_bloqueio do treino salvo. Treinos antigos só têm fase.txt (sem bloqueio)."""
+    """Opções do ambiente do treino salvo. Treinos antigos só têm fase.txt (sem bloqueio nem início tardio)."""
     arquivo = pasta / "ambiente.json"
     if arquivo.exists():
         dados = json.loads(arquivo.read_text(encoding="utf-8"))
         return {"fase": dados["fase"], "bloqueio": tuple(dados.get("bloqueio", ())),
-                "fracao_bloqueio": float(dados.get("fracao_bloqueio", 0.0))}
+                "fracao_bloqueio": float(dados.get("fracao_bloqueio", 0.0)),
+                "inicio_tardio": float(dados.get("inicio_tardio", 0.0)),
+                "onda_inicio_tardio": int(dados.get("onda_inicio_tardio", 9)),
+                "max_instantaneos": int(dados.get("max_instantaneos", 16))}
     fase = (pasta / "fase.txt").read_text(encoding="utf-8").strip()
-    return {"fase": fase, "bloqueio": (), "fracao_bloqueio": 0.0}
+    return {"fase": fase, "bloqueio": (), "fracao_bloqueio": 0.0,
+            "inicio_tardio": 0.0, "onda_inicio_tardio": 9, "max_instantaneos": 16}
+
+
+def opcoes_do_ambiente(ambiente: dict) -> dict:
+    """Argumentos (além da fase) da fábrica do AmbienteMonstervale a partir do dicionário de ler_ambiente."""
+    opcoes = {k: ambiente[k] for k in ("bloqueio", "fracao_bloqueio")}
+    if ambiente.get("inicio_tardio", 0.0) > 0:  # desligado: a fábrica fica como antes
+        opcoes.update({k: ambiente[k] for k in ("inicio_tardio", "onda_inicio_tardio", "max_instantaneos")})
+    return opcoes
 
 
 def principal() -> None:
@@ -90,6 +103,13 @@ def principal() -> None:
                         help="classe que pode ficar bloqueada (exploração forçada; pode repetir; ex.: warrior)")
     parser.add_argument("--fracao-bloqueio", type=float, default=0.0,
                         help="fração ≈ de partidas de treino com uma classe de --bloquear bloqueada (0 = nenhuma)")
+    parser.add_argument("--inicio-tardio", type=float, default=0.0, metavar="X",
+                        help="fração ≈ de partidas de treino que começam de um instantâneo de fase de construção tardia"
+                             " (currículo; o reservatório não vai no checkpoint: no --retomar recomeça vazio)")
+    parser.add_argument("--onda-inicio", type=int, default=9, metavar="K",
+                        help="só guarda instantâneos antes de chamar a onda K (1-based) ou depois")
+    parser.add_argument("--max-instantaneos", type=int, default=16, metavar="M",
+                        help="tamanho do reservatório de instantâneos de cada ambiente")
     parser.add_argument("--bonus-novidade", type=float, default=0.0, metavar="B",
                         help="β0 do bônus de novidade por contagem de composição de exército (0 = desligado)")
     parser.add_argument("--bonus-ate", type=float, default=0.5, metavar="F",
@@ -111,6 +131,9 @@ def principal() -> None:
         pasta.mkdir(parents=True, exist_ok=True)
         (pasta / "fase.txt").write_text(args.fase, encoding="utf-8")
         ambiente = {"fase": args.fase, "bloqueio": tuple(args.bloquear), "fracao_bloqueio": args.fracao_bloqueio}
+        if args.inicio_tardio > 0:  # só grava quando ligado: ambiente.json de antes continua igual
+            ambiente.update({"inicio_tardio": args.inicio_tardio, "onda_inicio_tardio": args.onda_inicio,
+                             "max_instantaneos": args.max_instantaneos})
         (pasta / "ambiente.json").write_text(
             json.dumps({**ambiente, "bloqueio": list(ambiente["bloqueio"])}, indent=2), encoding="utf-8")
         config = ConfigPPO(
@@ -123,8 +146,7 @@ def principal() -> None:
             criterio_parada=({"janela/tres_estrelas": args.parar_em, "avaliacao/estrelas": 3} if args.parar_em > 0 else {}),
         )
     rede, historico = treinar(
-        functools.partial(AmbienteMonstervale, args.fase, bloqueio=ambiente["bloqueio"],
-                          fracao_bloqueio=ambiente["fracao_bloqueio"]), TIPOS_POR_CELULA, config,
+        functools.partial(AmbienteMonstervale, args.fase, **opcoes_do_ambiente(ambiente)), TIPOS_POR_CELULA, config,
         avaliacao=functools.partial(avaliar_gulosa, fase=args.fase), retomar=args.retomar,
     )
     for h in historico:

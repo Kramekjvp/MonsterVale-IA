@@ -13,7 +13,7 @@ import traceback
 
 import numpy as np
 
-CHAVES_FINAIS = ("estrelas", "vidas", "onda", "tracado", "bloqueio")
+CHAVES_FINAIS = ("estrelas", "vidas", "onda", "tracado", "bloqueio", "inicio_tardio", "onda_inicial")
 PREFIXO_COLOCOU = "colocou_"
 
 
