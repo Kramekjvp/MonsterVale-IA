@@ -71,18 +71,22 @@ class Resultado:
     retorno_medio: float
     minutos_medio: float
     ouro_medio: float = 0.0  # ouro que sobrou no fim
+    perfeitas: float = 0.0  # fração das partidas vencidas com as vidas iniciais intactas
+    minutos_desvio: float = 0.0  # desvio-padrão dos minutos
 
     def linha(self) -> str:
         return (
             f"| {self.agente} | {self.partidas} | {self.vitorias:.0%} | {self.tres_estrelas:.0%} | "
-            f"{self.estrelas_media:.2f} | {self.vidas_media:.1f} | {self.onda_media:.1f} | "
-            f"{self.retorno_medio:+.2f} | {self.minutos_medio:.1f} |"
+            f"{self.perfeitas:.0%} | {self.estrelas_media:.2f} | {self.vidas_media:.1f} | {self.onda_media:.1f} | "
+            f"{self.retorno_medio:+.2f} | {self.minutos_medio:.1f} ± {self.minutos_desvio:.1f} | "
+            f"{self.ouro_medio:.0f} |"
         )
 
 
 CABECALHO = (
-    "| Agente | Partidas | Vitórias | 3★ | Estrelas (média) | Vidas | Onda | Retorno | Minutos |\n"
-    "|---|---|---|---|---|---|---|---|---|"
+    "| Agente | Partidas | Vitórias | 3★ | Sem perder vidas | Estrelas (média) | Vidas | Onda | Retorno "
+    "| Minutos (dp) | Ouro sobrando |\n"
+    "|---|---|---|---|---|---|---|---|---|---|---|"
 )
 
 
@@ -111,7 +115,17 @@ def avaliar(
             resumos = list(pool.map(_uma, tarefas))
     else:
         resumos = [_uma(t) for t in tarefas]
+    return resumir(fase, nome, resumos)
+
+
+def resumir(fase: str, nome: str, resumos: list[dict]) -> Resultado:
+    """Resume os resumos de partida (saída de `jogar`) num `Resultado`.
+
+    `perfeitas` = partidas vencidas com as vidas iniciais da fase intactas, sobre todas as partidas.
+    """
     n = len(resumos)
+    vidas_iniciais = int(carregar_fase(fase)["lives"])
+    minutos = [r["quadro"] / 3600 for r in resumos]
     return Resultado(
         fase=fase, agente=nome, partidas=n,
         vitorias=sum(r["estado"] == "won" for r in resumos) / n,
@@ -122,7 +136,46 @@ def avaliar(
         retorno_medio=float(np.mean([r["retorno"] for r in resumos])),
         minutos_medio=float(np.mean([r["quadro"] for r in resumos])) / 3600,
         ouro_medio=float(np.mean([r["ouro"] for r in resumos])),
+        perfeitas=sum(r["estado"] == "won" and r["vidas"] >= vidas_iniciais for r in resumos) / n,
+        minutos_desvio=float(np.std(minutos)),
     )
+
+
+# --- Etapa C: comparação com a rede de referência ------------------------------------------
+
+TOLERANCIA_PP = 0.05  # queda aceita nos 3★ da sorteada, em relação à referência
+TOLERANCIA_VITORIAS = 0.01  # 1 partida em 100
+PISO_TRES_ESTRELAS = 0.80
+META_MINUTOS = 0.90  # meta C1: gulosa em até 90% do tempo da referência
+_EPS = 1e-9
+
+
+def veredito_etapa_c(ref_gulosa: dict, ref_sorteada: dict, gulosa: dict, sorteada: dict) -> dict:
+    """Portão e meta C1 da etapa C. Cada argumento é um `asdict(Resultado)` (ou um avaliacao.json antigo).
+
+    Portão: gulosa nova vence com 3★ e vidas >= as da referência; sorteada nova com
+    3★ >= max(80%, 3★ de referência − 5 pp) e vitórias >= as da referência − 1 pp.
+    Meta C1: portão e gulosa nova em <= 90% dos minutos da gulosa de referência.
+    """
+    gulosa_ok = (
+        gulosa["vitorias"] >= 1.0 - _EPS and gulosa["tres_estrelas"] >= 1.0 - _EPS
+        and gulosa["vidas_media"] >= ref_gulosa["vidas_media"] - _EPS
+    )
+    minimo_3 = max(PISO_TRES_ESTRELAS, ref_sorteada["tres_estrelas"] - TOLERANCIA_PP)
+    sorteada_ok = (
+        sorteada["tres_estrelas"] >= minimo_3 - _EPS
+        and sorteada["vitorias"] >= ref_sorteada["vitorias"] - TOLERANCIA_VITORIAS - _EPS
+    )
+    portao = bool(gulosa_ok and sorteada_ok)
+    ref_min = ref_gulosa["minutos_medio"]
+    return {
+        "portao": portao,
+        "gulosa_ok": bool(gulosa_ok),
+        "sorteada_ok": bool(sorteada_ok),
+        "minimo_tres_estrelas_sorteada": minimo_3,
+        "meta_c1": bool(portao and gulosa["minutos_medio"] <= META_MINUTOS * ref_min + _EPS),
+        "variacao_minutos_pct": (gulosa["minutos_medio"] / ref_min - 1.0) * 100.0 if ref_min else 0.0,
+    }
 
 
 # --- Régua humana -------------------------------------------------------------------------

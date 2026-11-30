@@ -119,3 +119,80 @@ def test_fabrica_e_serializavel(rede_pt):
 def test_exporta_a_partida_gulosa(rede_pt, tmp_path):
     destino = exportar_partida_gulosa(rede_pt, "level_01", tmp_path / "partida.json")
     assert destino.exists() and json.loads(destino.read_text(encoding="utf-8"))
+
+
+# --- Métricas da etapa C ----------------------------------------------------------------
+
+import numpy as np
+
+from monstervale_ia.avaliacao import CABECALHO, resumir, veredito_etapa_c
+
+
+def _resumo(estado="won", vidas=20, quadro=3600, ouro=10):
+    return {"estado": estado, "estrelas": 3, "vidas": vidas, "onda": 5, "retorno": 1.0, "quadro": quadro, "ouro": ouro}
+
+
+def test_resumir_perfeitas_e_desvio_dos_minutos():
+    resumos = [
+        _resumo(vidas=20, quadro=3600),  # perfeita, 1 min
+        _resumo(vidas=19, quadro=7200),  # venceu perdendo vida, 2 min
+        _resumo(estado="lost", vidas=20, quadro=10800),  # perdeu: não conta, 3 min
+        _resumo(vidas=20, quadro=3600),  # perfeita, 1 min
+    ]
+    r = resumir("level_01", "x", resumos)  # level_01 começa com 20 vidas
+    assert r.perfeitas == 0.5
+    assert r.minutos_medio == pytest.approx(1.75)
+    assert r.minutos_desvio == pytest.approx(float(np.std([1, 2, 3, 1])))
+
+
+def test_resultado_tem_as_colunas_novas_na_tabela():
+    assert "Sem perder vidas" in CABECALHO and "Minutos (dp)" in CABECALHO and "Ouro sobrando" in CABECALHO
+    linha = resumir("level_01", "x", [_resumo(ouro=40)]).linha()
+    assert linha.count("|") == CABECALHO.splitlines()[0].count("|")
+    assert "100%" in linha and "40" in linha
+
+
+def _res(vit=1.0, tres=1.0, vidas=20.0, minutos=10.0):
+    return {"vitorias": vit, "tres_estrelas": tres, "vidas_media": vidas, "minutos_medio": minutos}
+
+
+REF_G, REF_S = _res(vidas=19.0, minutos=10.0), _res(vit=1.0, tres=0.89, vidas=18.3)
+
+
+def test_veredito_passa_com_a_mesma_rede_e_nao_cumpre_a_meta():
+    v = veredito_etapa_c(REF_G, REF_S, REF_G, REF_S)
+    assert v["portao"] is True and v["meta_c1"] is False and v["variacao_minutos_pct"] == 0.0
+
+
+def test_veredito_meta_c1_exige_90_por_cento_e_portao():
+    assert veredito_etapa_c(REF_G, REF_S, _res(vidas=19, minutos=9.0), REF_S)["meta_c1"] is True
+    assert veredito_etapa_c(REF_G, REF_S, _res(vidas=19, minutos=9.01), REF_S)["meta_c1"] is False
+    v = veredito_etapa_c(REF_G, REF_S, _res(vidas=18, minutos=5.0), REF_S)  # rápida, mas perdeu vida
+    assert v["portao"] is False and v["meta_c1"] is False
+    assert v["variacao_minutos_pct"] == pytest.approx(-50.0)
+
+
+@pytest.mark.parametrize("gulosa,sorteada,passa", [
+    (_res(vidas=19), _res(tres=0.84, vit=1.0), True),  # exatamente -5 pp
+    (_res(vidas=19), _res(tres=0.83, vit=1.0), False),  # além de -5 pp
+    (_res(vidas=18), REF_S, False),  # gulosa com menos vidas
+    (_res(vit=0.0, tres=0.0, vidas=0), REF_S, False),  # gulosa perdeu
+    (_res(tres=0.0, vidas=19), REF_S, False),  # gulosa sem 3 estrelas
+    (_res(vidas=19), _res(tres=0.89, vit=0.99), True),  # -1 pp de vitórias: tolerado
+    (_res(vidas=19), _res(tres=0.89, vit=0.98), False),  # -2 pp
+])
+def test_veredito_portao_condicao_a_condicao(gulosa, sorteada, passa):
+    assert veredito_etapa_c(REF_G, REF_S, gulosa, sorteada)["portao"] is passa
+
+
+def test_veredito_piso_de_80_por_cento_na_sorteada():
+    ref_s = _res(tres=0.70)  # referência abaixo do piso: vale 80%
+    assert veredito_etapa_c(REF_G, ref_s, REF_G, _res(tres=0.80))["portao"] is True
+    assert veredito_etapa_c(REF_G, ref_s, REF_G, _res(tres=0.79))["portao"] is False
+
+
+def test_veredito_aceita_referencia_sem_campos_novos():
+    # os avaliacao.json antigos não têm perfeitas nem minutos_desvio
+    assert "perfeitas" not in REF_G and "minutos_desvio" not in REF_G
+    nova = asdict(resumir("level_01", "x", [_resumo(vidas=20)]))
+    assert veredito_etapa_c(REF_G, REF_S, nova, nova)["portao"] is True
