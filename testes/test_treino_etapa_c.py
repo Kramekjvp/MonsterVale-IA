@@ -59,10 +59,10 @@ def test_ambiente_json_antigo_sem_recompensas_vira_o_padrao(tmp_path):
     (tmp_path / "ambiente.json").write_text(json.dumps({"fase": "level_01"}), encoding="utf-8")
     amb = t.ler_ambiente(tmp_path)
     assert Recompensas(**amb["recompensas"]) == Recompensas()
-    assert t.opcoes_do_ambiente(amb)["recompensas"] == Recompensas()
+    assert "recompensas" not in t.opcoes_do_ambiente(amb)  # fábrica como antes
     (tmp_path / "ambiente.json").unlink()
     (tmp_path / "fase.txt").write_text("level_01", encoding="utf-8")
-    assert t.opcoes_do_ambiente(t.ler_ambiente(tmp_path))["recompensas"] == Recompensas()
+    assert "recompensas" not in t.opcoes_do_ambiente(t.ler_ambiente(tmp_path))
 
 
 def test_ida_e_volta_do_ambiente_json_com_recompensas(tmp_path, monkeypatch):

@@ -106,7 +106,8 @@ def ler_ambiente(pasta: Path) -> dict:
 def opcoes_do_ambiente(ambiente: dict) -> dict:
     """Argumentos (além da fase) da fábrica do AmbienteMonstervale a partir do dicionário de ler_ambiente."""
     opcoes = {k: ambiente[k] for k in ("bloqueio", "fracao_bloqueio")}
-    opcoes["recompensas"] = Recompensas(**ambiente.get("recompensas", {}))
+    if ambiente.get("recompensas"):  # padrão: a fábrica fica como antes
+        opcoes["recompensas"] = Recompensas(**ambiente["recompensas"])
     if ambiente.get("inicio_tardio", 0.0) > 0:  # desligado: a fábrica fica como antes
         opcoes.update({k: ambiente[k] for k in ("inicio_tardio", "onda_inicio_tardio", "max_instantaneos")})
     return opcoes
