@@ -13,6 +13,9 @@ Uso:
   uv run python ferramentas/treinar_fase.py --fase level_02 --nome f2 --bloquear warrior --fracao-bloqueio 0.25
   uv run python ferramentas/treinar_fase.py --fase level_02 --nome f2 --inicio-tardio 0.3 --onda-inicio 9
   uv run python ferramentas/treinar_fase.py --fase level_02 --nome f2 --partir-de resultados/treinos/f2_imitacao/rede_imitada.pt --imitacao-coef 0.5 --imitacao-ate 0.5
+  # etapa C (rapidez): premia ganhar rápido; a melhor rede vira a mais rápida entre as que tiram 3★
+  uv run python ferramentas/treinar_fase.py --fase level_02 --nome f2_rapida --partir-de resultados/treinos/f2/melhor_rede.pt --peso-tempo 0.1 --bonus-perfeita 0.25 --portao-tres-estrelas 0.9 --portao-vidas 20
+  uv run python ferramentas/demo_da_rede.py resultados/treinos/f2/melhor_rede.pt --fase level_02 --saida resultados/demos_f2.pt   # depois: --demos resultados/demos_f2.pt --imitacao-coef 0.5
   uv run tensorboard --logdir resultados/treinos
   uv run python ferramentas/avaliar_agente.py resultados/treinos/f1_s1/melhor_rede.pt --fase level_01 --processos 8
 """
@@ -20,6 +23,7 @@ Uso:
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import functools
 import json
 import sys
@@ -28,13 +32,31 @@ from pathlib import Path
 import numpy as np
 
 from monstervale_ia.agentes import jogar
-from monstervale_ia.ambiente import TIPOS_POR_CELULA, AmbienteMonstervale
+from monstervale_ia.ambiente import TIPOS_POR_CELULA, AmbienteMonstervale, Recompensas
 
 RAIZ = Path(__file__).resolve().parent.parent
 
 
-def avaliar_gulosa(rede, passo: int, fase: str) -> dict:
-    """Uma partida gulosa (determinística) com a rede atual."""
+def escolher_chave_e_portao(
+    peso_tempo: float, portao_tres_estrelas: float = 0.0, portao_vidas: float = 0.0,
+) -> tuple[str, dict]:
+    """(chave_melhor, portao_melhor) conforme as flags. Sem peso de tempo: como antes (portão vazio)."""
+    if peso_tempo <= 0:
+        return "janela/tres_estrelas", {}
+    portao = {"avaliacao/estrelas": 3}
+    if portao_tres_estrelas > 0:
+        portao["janela/tres_estrelas"] = portao_tres_estrelas
+    if portao_vidas > 0:
+        portao["avaliacao/vidas"] = portao_vidas
+    return "avaliacao/rapidez", portao
+
+
+def recompensas_para_salvar(recompensas: Recompensas) -> dict:
+    """Campos de Recompensas para o ambiente.json; vazio quando é o padrão (treinos antigos não mudam)."""
+    return {} if recompensas == Recompensas() else dataclasses.asdict(recompensas)
+
+
+def _jogar_gulosa(rede, fase: str, recompensas: Recompensas) -> dict:
     from monstervale_ia.ppo import escolher  # aqui dentro: o topo do script roda nos filhos (spawn), sem torch
 
     rede.eval()
@@ -42,11 +64,25 @@ def avaliar_gulosa(rede, passo: int, fase: str) -> dict:
     def agir(env: AmbienteMonstervale, rng: np.random.Generator) -> int:
         return escolher(rede, env._observacao(), env.action_masks(), True, rng)
 
-    r = jogar(AmbienteMonstervale(fase), agir, 0)
+    return jogar(AmbienteMonstervale(fase, recompensas=recompensas), agir, 0)
+
+
+def medir_tempo_referencia(rede_pt: str, fase: str) -> float:
+    """Duração (segundos de jogo) da partida gulosa da rede salva: quadros / 60."""
+    from monstervale_ia.agente_rede import carregar_rede
+
+    return _jogar_gulosa(carregar_rede(rede_pt, fase), fase, Recompensas())["quadro"] / 60.0
+
+
+def avaliar_gulosa(rede, passo: int, fase: str, recompensas: Recompensas = Recompensas()) -> dict:
+    """Uma partida gulosa (determinística) com a rede atual, com as mesmas recompensas do treino."""
+    r = _jogar_gulosa(rede, fase, recompensas)
     rede.train()
+    minutos = r["quadro"] / 3600.0
     return {
         "retorno": r["retorno"], "estrelas": r["estrelas"], "vidas": r["vidas"],
         "onda": r["onda"], "venceu": float(r["estado"] == "won"),
+        "minutos": minutos, "rapidez": -minutos,
         **{c: float(v) for c, v in r.items() if c.startswith("colocou_")},
     }
 
@@ -60,15 +96,18 @@ def ler_ambiente(pasta: Path) -> dict:
                 "fracao_bloqueio": float(dados.get("fracao_bloqueio", 0.0)),
                 "inicio_tardio": float(dados.get("inicio_tardio", 0.0)),
                 "onda_inicio_tardio": int(dados.get("onda_inicio_tardio", 9)),
-                "max_instantaneos": int(dados.get("max_instantaneos", 16))}
+                "max_instantaneos": int(dados.get("max_instantaneos", 16)),
+                "recompensas": dict(dados.get("recompensas", {}))}
     fase = (pasta / "fase.txt").read_text(encoding="utf-8").strip()
     return {"fase": fase, "bloqueio": (), "fracao_bloqueio": 0.0,
-            "inicio_tardio": 0.0, "onda_inicio_tardio": 9, "max_instantaneos": 16}
+            "inicio_tardio": 0.0, "onda_inicio_tardio": 9, "max_instantaneos": 16, "recompensas": {}}
 
 
 def opcoes_do_ambiente(ambiente: dict) -> dict:
     """Argumentos (além da fase) da fábrica do AmbienteMonstervale a partir do dicionário de ler_ambiente."""
     opcoes = {k: ambiente[k] for k in ("bloqueio", "fracao_bloqueio")}
+    if ambiente.get("recompensas"):  # padrão: a fábrica fica como antes
+        opcoes["recompensas"] = Recompensas(**ambiente["recompensas"])
     if ambiente.get("inicio_tardio", 0.0) > 0:  # desligado: a fábrica fica como antes
         opcoes.update({k: ambiente[k] for k in ("inicio_tardio", "onda_inicio_tardio", "max_instantaneos")})
     return opcoes
@@ -126,6 +165,21 @@ def principal() -> None:
                         help="estrelas mínimas da repetição no ambiente para a partida humana virar demonstração")
     parser.add_argument("--pasta-partidas", default=str(PASTA_PARTIDAS), metavar="PASTA",
                         help="pasta com as partidas partida_*_<fase>.json a imitar (padrão: as do jogo)")
+    parser.add_argument("--peso-tempo", type=float, default=0.0, metavar="P",
+                        help="peso da recompensa de tempo (etapa C; 0 = desligada). Com P > 0 a melhor rede é a mais"
+                             " rápida entre as que tiram 3★ na avaliação")
+    parser.add_argument("--tempo-referencia", type=float, default=0.0, metavar="S",
+                        help="segundos de jogo que normalizam a recompensa de tempo (0 = medir: partida gulosa da"
+                             " rede de --partir-de)")
+    parser.add_argument("--bonus-perfeita", type=float, default=0.0, metavar="B",
+                        help="bônus de vitória sem perder vidas (0 = desligado)")
+    parser.add_argument("--portao-tres-estrelas", type=float, default=0.0, metavar="X",
+                        help="com --peso-tempo: só grava melhor_rede.pt com janela/tres_estrelas >= X (0 = sem portão)")
+    parser.add_argument("--portao-vidas", type=float, default=0.0, metavar="V",
+                        help="com --peso-tempo: só grava melhor_rede.pt com avaliacao/vidas >= V (0 = sem portão)")
+    parser.add_argument("--demos", default=None, metavar="CAMINHO",
+                        help="arquivo de imitacao.salvar_demos usado como demonstrações (no lugar das partidas humanas)"
+                             " quando --imitacao-coef > 0")
     parser.add_argument("--retomar", action="store_true",
                         help="continua o treino da pasta com a config e a fase salvas (os outros argumentos são ignorados)")
     args = parser.parse_args()
@@ -140,31 +194,48 @@ def principal() -> None:
         print(f"retomando {pasta.name} em {args.fase} com a config salva"
               f" ({config.total_passos} passos, {config.n_ambientes} ambientes)")
     else:
+        if args.peso_tempo > 0 and not args.partir_de and args.tempo_referencia <= 0:
+            parser.error("--peso-tempo > 0 precisa de --partir-de (para medir o tempo de referência)"
+                         " ou de --tempo-referencia")
+        recompensas = Recompensas()
+        if args.peso_tempo > 0 or args.bonus_perfeita > 0:
+            referencia = args.tempo_referencia
+            if args.peso_tempo > 0 and referencia <= 0:
+                referencia = medir_tempo_referencia(args.partir_de, args.fase)
+                print(f"tempo de referência medido: {referencia:.1f} s")
+            recompensas = Recompensas(tempo=args.peso_tempo, tempo_referencia=referencia, perfeita=args.bonus_perfeita)
+        chave_melhor, portao_melhor = escolher_chave_e_portao(
+            args.peso_tempo, args.portao_tres_estrelas, args.portao_vidas)
         pasta.mkdir(parents=True, exist_ok=True)
         (pasta / "fase.txt").write_text(args.fase, encoding="utf-8")
         ambiente = {"fase": args.fase, "bloqueio": tuple(args.bloquear), "fracao_bloqueio": args.fracao_bloqueio}
         if args.inicio_tardio > 0:  # só grava quando ligado: ambiente.json de antes continua igual
             ambiente.update({"inicio_tardio": args.inicio_tardio, "onda_inicio_tardio": args.onda_inicio,
                              "max_instantaneos": args.max_instantaneos})
+        if recompensas != Recompensas():  # só grava quando diferente do padrão
+            ambiente["recompensas"] = recompensas_para_salvar(recompensas)
         (pasta / "ambiente.json").write_text(
             json.dumps({**ambiente, "bloqueio": list(ambiente["bloqueio"])}, indent=2), encoding="utf-8")
         config = ConfigPPO(
             total_passos=args.passos, n_ambientes=args.ambientes, passos_por_coleta=args.passos_por_coleta,
             gamma=args.gamma, taxa_aprendizado=args.taxa, coef_entropia=args.entropia,
             semente=args.semente, assincrono=True, dispositivo="auto", pasta=str(pasta),
-            avaliar_a_cada=args.avaliar_a_cada, salvar_a_cada=args.salvar_a_cada, chave_melhor="janela/tres_estrelas",
+            avaliar_a_cada=args.avaliar_a_cada, salvar_a_cada=args.salvar_a_cada, chave_melhor=chave_melhor, portao_melhor=portao_melhor,
             janela_partidas=args.janela, rede_inicial=args.partir_de,
             bonus_novidade=args.bonus_novidade, bonus_novidade_ate=args.bonus_ate,
             coef_imitacao=args.imitacao_coef, imitacao_ate=args.imitacao_ate,
-            demos_imitacao=({"fase": args.imitacao_fase or args.fase, "estrelas_minimas": args.imitacao_estrelas,
-                             # só entra quando diferente do padrão: a config (e os hashes) de antes não mudam
-                             **({"pasta": args.pasta_partidas} if Path(args.pasta_partidas) != PASTA_PARTIDAS else {})}
+            demos_imitacao=((args.demos if args.demos else
+                             {"fase": args.imitacao_fase or args.fase, "estrelas_minimas": args.imitacao_estrelas,
+                              # só entra quando diferente do padrão: a config (e os hashes) de antes não mudam
+                              **({"pasta": args.pasta_partidas} if Path(args.pasta_partidas) != PASTA_PARTIDAS else {})})
                             if args.imitacao_coef > 0 else None),
             criterio_parada=({"janela/tres_estrelas": args.parar_em, "avaliacao/estrelas": 3} if args.parar_em > 0 else {}),
         )
     rede, historico = treinar(
         functools.partial(AmbienteMonstervale, args.fase, **opcoes_do_ambiente(ambiente)), TIPOS_POR_CELULA, config,
-        avaliacao=functools.partial(avaliar_gulosa, fase=args.fase), retomar=args.retomar,
+        avaliacao=functools.partial(avaliar_gulosa, fase=args.fase,
+                                    recompensas=Recompensas(**ambiente.get("recompensas", {}))),
+        retomar=args.retomar,
     )
     for h in historico:
         if "avaliacao/retorno" in h:
