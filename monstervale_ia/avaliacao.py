@@ -58,6 +58,11 @@ def ambiente(fase: str, perturbacao: int | None = None, gravar: bool = False) ->
 
 # --- Resultados ---------------------------------------------------------------------------
 
+def _fmt(valor: float | None, formato: str) -> str:
+    """Campo ausente (JSON antigo) aparece como "—", não como um 0 falso."""
+    return "—" if valor is None else format(valor, formato)
+
+
 @dataclass
 class Resultado:
     fase: str
@@ -70,16 +75,17 @@ class Resultado:
     onda_media: float
     retorno_medio: float
     minutos_medio: float
-    ouro_medio: float = 0.0  # ouro que sobrou no fim
-    perfeitas: float = 0.0  # fração das partidas vencidas com as vidas iniciais intactas
-    minutos_desvio: float = 0.0  # desvio-padrão dos minutos
+    ouro_medio: float | None = None  # ouro que sobrou no fim (None: JSON antigo, sem o campo)
+    perfeitas: float | None = None  # fração das partidas vencidas com as vidas iniciais intactas
+    minutos_desvio: float | None = None  # desvio-padrão dos minutos
 
     def linha(self) -> str:
         return (
             f"| {self.agente} | {self.partidas} | {self.vitorias:.0%} | {self.tres_estrelas:.0%} | "
-            f"{self.perfeitas:.0%} | {self.estrelas_media:.2f} | {self.vidas_media:.1f} | {self.onda_media:.1f} | "
-            f"{self.retorno_medio:+.2f} | {self.minutos_medio:.1f} ± {self.minutos_desvio:.1f} | "
-            f"{self.ouro_medio:.0f} |"
+            f"{_fmt(self.perfeitas, '.0%')} | {self.estrelas_media:.2f} | {self.vidas_media:.1f} | {self.onda_media:.1f} | "
+            f"{self.retorno_medio:+.2f} | {self.minutos_medio:.1f}"
+            f"{'' if self.minutos_desvio is None else f' ± {self.minutos_desvio:.1f}'} | "
+            f"{_fmt(self.ouro_medio, '.0f')} |"
         )
 
 

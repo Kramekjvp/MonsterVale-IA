@@ -125,7 +125,7 @@ def test_exporta_a_partida_gulosa(rede_pt, tmp_path):
 
 import numpy as np
 
-from monstervale_ia.avaliacao import CABECALHO, resumir, veredito_etapa_c
+from monstervale_ia.avaliacao import CABECALHO, Resultado, resumir, veredito_etapa_c
 
 
 def _resumo(estado="won", vidas=20, quadro=3600, ouro=10):
@@ -196,3 +196,29 @@ def test_veredito_aceita_referencia_sem_campos_novos():
     assert "perfeitas" not in REF_G and "minutos_desvio" not in REF_G
     nova = asdict(resumir("level_01", "x", [_resumo(vidas=20)]))
     assert veredito_etapa_c(REF_G, REF_S, nova, nova)["portao"] is True
+
+
+def test_json_antigo_sem_campos_novos_mostra_traco():
+    antigo = {
+        "fase": "level_01", "agente": "x", "partidas": 1, "vitorias": 1.0, "tres_estrelas": 1.0,
+        "estrelas_media": 3.0, "vidas_media": 20.0, "onda_media": 12.0, "retorno_medio": 2.5, "minutos_medio": 7.0,
+    }
+    linha = Resultado(**antigo).linha()
+    assert linha.count("|") == CABECALHO.splitlines()[0].count("|")
+    assert linha.count("—") == 2 and "±" not in linha  # sem perfeitas e sem ouro; sem desvio
+    novo = resumir("level_01", "x", [_resumo(ouro=0)]).linha()
+    assert "—" not in novo and "± 0.0" in novo  # zero verdadeiro continua aparecendo
+
+
+def test_tabela_das_linhas_de_base_alinha_a_linha_do_humano():
+    import importlib.util
+
+    from monstervale_ia.avaliacao import RAIZ
+    spec = importlib.util.spec_from_file_location("linhas_de_base", RAIZ / "ferramentas" / "linhas_de_base.py")
+    modulo = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(modulo)
+    ncols = CABECALHO.splitlines()[0].count("|")
+    linhas = [ln for ln in modulo.tabela().splitlines() if ln.startswith("|")]
+    assert any("melhor humano" in ln for ln in linhas)
+    for ln in linhas:
+        assert ln.count("|") == ncols, ln
