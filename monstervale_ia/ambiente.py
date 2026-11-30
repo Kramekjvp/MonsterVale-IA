@@ -36,6 +36,16 @@ total de ondas)``. ``Simulacao.ondas_iniciadas()`` é 1-based no momento da derr
 deixa N−1 vencidas e faltavam ``total − N + 1``: perder na onda 1 vale o peso
 inteiro (−1) e perder na última vale ``derrota ÷ total``. Assim durar mais
 sempre é melhor, mesmo sem vencer. Nada por abates nem por ouro.
+
+Parcelas de rapidez (etapa C1, desligadas por padrão): a cada chamada de onda
+entra −``tempo`` × (segundos de jogo daquela onda ÷ ``tempo_referencia``). Vale
+também na derrota e no truncamento, pois é proporcional ao tempo jogado; numa
+partida que começa de um instantâneo (início tardio) só conta o que foi jogado
+depois dele. Na vitória SEM perder nenhuma vida (vidas == vidas iniciais) entra
+ainda ``perfeita``. Com ``tempo_referencia`` = duração da partida, o tempo soma
+no máximo −``tempo`` (0,1 nos pesos do plano). Esse ganho máximo vale menos que
+perder a primeira vida (0,05 da vida + 0,25 de bônus perfeita = 0,3): a rede
+nunca deve trocar segurança por pressa.
 """
 
 from __future__ import annotations
@@ -89,6 +99,12 @@ class Recompensas:
     # Peso da derrota: o termo final é derrota × (ondas que faltavam ÷ total de ondas),
     # ou seja, derrota na onda 1 vale o peso inteiro e derrota tardia vale bem menos.
     derrota: float = -1.0
+    # Tempo (etapa C1): a cada chamada de onda entra −tempo × (segundos de jogo da onda ÷ tempo_referencia).
+    # Com tempo = 0 ou tempo_referencia = 0 a parcela fica desligada.
+    tempo: float = 0.0
+    tempo_referencia: float = 0.0  # segundos
+    # Bônus de vitória sem perder nenhuma vida (vidas == vidas iniciais).
+    perfeita: float = 0.0
 
 
 def acao_para_texto(acao: int) -> str:
@@ -238,15 +254,21 @@ class AmbienteMonstervale(gym.Env):
             return self._observacao(), 0.0, False, False, self._info()
 
         vidas_antes = self.sim.vidas
+        quadro_antes = self.quadro
         self.sim.chamar_onda()
         self._consumir_eventos()
         truncado = self._rodar_onda()
+        segundos = (self.quadro - quadro_antes) / 60.0
         self._acoes_nesta_construcao = 0
 
         recompensa = -(vidas_antes - self.sim.vidas) / self.sim.vidas_iniciais()
+        if self.recompensas.tempo > 0 and self.recompensas.tempo_referencia > 0:
+            recompensa -= self.recompensas.tempo * segundos / self.recompensas.tempo_referencia
         terminou = self.sim.estado != "playing"
         if self.sim.estado == "won":
             recompensa += self.recompensas.vitoria + self.recompensas.por_estrela * self.sim.estrelas()
+            if self.sim.vidas == self.sim.vidas_iniciais():
+                recompensa += self.recompensas.perfeita
         elif self.sim.estado == "lost":
             total = self.sim.total_ondas()
             faltavam = total - (self.sim.ondas_iniciadas() - 1)  # ondas_iniciadas é a da derrota (1-based)
