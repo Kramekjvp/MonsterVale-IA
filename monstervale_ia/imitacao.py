@@ -59,6 +59,7 @@ class Demonstracao:
     resultado_humano: str = ""
     estrelas_humano: int = 0
     vidas_humano: int = 0
+    quadros: int = 0  # duração da partida em quadros de 1/60 s (só preenchido por demonstracao_da_rede)
 
     def __len__(self) -> int:
         return len(self.acoes)
@@ -344,6 +345,37 @@ def tensores_das_demos(origem: str | dict, gamma: float, dispositivo):
 
 
 # --- Jogar com a rede ---------------------------------------------------------------------------
+
+
+def demonstracao_da_rede(rede, fase: str, arquivo: str = "") -> Demonstracao:
+    """Joga a gulosa da rede (semente 0) e grava cada passo como uma Demonstracao (a rede vira o "humano").
+
+    Serve para o treino de uma rede mais rápida imitar a melhor rede de antes: ``resultado_humano`` e
+    ``estrelas_humano`` repetem os da própria partida.
+    """
+    rede.eval()
+    env = AmbienteMonstervale(fase)
+    env.reset(seed=SEMENTE_REPETICAO)
+    rng = np.random.default_rng(SEMENTE_REPETICAO)
+    grids, globais, mascaras, acoes, recompensas = [], [], [], [], []
+    terminou = False
+    while not terminou:
+        obs, mascara = env._observacao(), env.action_masks()
+        acao = escolher(rede, obs, mascara, True, rng)
+        grids.append(obs["grid"]), globais.append(obs["global"]), mascaras.append(mascara), acoes.append(acao)
+        _, r, term, trunc, _ = env.step(acao)
+        recompensas.append(r)
+        terminou = term or trunc
+    estrelas = env.sim.estrelas() if env.sim.estado == "won" else 0
+    return Demonstracao(
+        arquivo=arquivo,
+        grid=np.stack(grids), globais=np.stack(globais), mascaras=np.stack(mascaras),
+        acoes=np.array(acoes, dtype=np.int64), recompensas=np.array(recompensas),
+        estado=env.sim.estado, estrelas=estrelas, vidas=env.sim.vidas,
+        feitas=sum(1 for a in acoes if a != ACAO_CHAMAR), invalidas=0,
+        resultado_humano=env.sim.estado, estrelas_humano=estrelas, vidas_humano=env.sim.vidas,
+        quadros=env.quadro,
+    )
 
 
 def jogar_gulosa(rede, fase: str) -> dict:
