@@ -375,3 +375,53 @@ def test_retomada_preserva_a_janela(tmp_path):
     assert historico[0].get("partidas", 0) < K
     assert "janela/tres_estrelas" in historico[0]
     assert _confere_fracao_da_janela(historico, K, anteriores=antigas) == len(historico)
+
+
+# --- Portão da melhor rede (etapa C): só grava se as métricas do portão passarem --------
+
+
+def _treina_com_portao(tmp_path, portao, retornos, extras=()):
+    """Avaliação falsa: 'retorno' é a chave_melhor; 'extras' (lista de dicts) entra no mesmo registro."""
+    retornos, extras = list(retornos), iter(extras)
+    seq = iter(retornos)
+    config = _config_mini(tmp_path, total_passos=len(retornos) * 3 * 16, avaliar_a_cada=1,
+                          chave_melhor="retorno", portao_melhor=portao)
+    return treinar(mt.MiniTD, mt.TIPOS_POR_CELULA, config,
+                   avaliacao=lambda rede, passo: {"retorno": next(seq), **next(extras, {})})
+
+
+def test_portao_vazio_se_comporta_como_antes(tmp_path):
+    _, historico = _treina_com_portao(tmp_path, {}, [1.0, 3.0, 2.0])
+    assert torch.load(tmp_path / "checkpoint.pt", weights_only=False)["melhor"] == 3.0
+    assert all("portao/passou" not in h for h in historico)
+
+
+def test_portao_que_falha_nao_grava_melhor_rede(tmp_path):
+    _, historico = _treina_com_portao(
+        tmp_path, {"avaliacao/estrelas": 3.0}, [1.0, 3.0], extras=[{"estrelas": 1.0}, {"estrelas": 2.0}]
+    )
+    assert not (tmp_path / "melhor_rede.pt").exists()
+    assert [h["portao/passou"] for h in historico] == [0.0, 0.0]
+    assert all("avaliacao/melhor" not in h for h in historico)
+
+
+def test_portao_que_passa_grava_e_so_atualiza_o_melhor_quando_passa(tmp_path):
+    _, historico = _treina_com_portao(
+        tmp_path, {"avaliacao/estrelas": 3.0}, [1.0, 9.0, 2.0],
+        extras=[{"estrelas": 3.0}, {"estrelas": 1.0}, {"estrelas": 3.0}],
+    )
+    assert (tmp_path / "melhor_rede.pt").exists()
+    # o 9.0 reprovou no portão e não conta como melhor; o 2.0 que passou supera o 1.0
+    assert torch.load(tmp_path / "checkpoint.pt", weights_only=False)["melhor"] == 2.0
+    assert [h["portao/passou"] for h in historico] == [1.0, 0.0, 1.0]
+
+
+def test_chave_do_portao_ausente_na_linha_nao_passa(tmp_path):
+    _, historico = _treina_com_portao(tmp_path, {"avaliacao/estrelas": 3.0}, [1.0, 2.0])
+    assert not (tmp_path / "melhor_rede.pt").exists()
+    assert [h["portao/passou"] for h in historico] == [0.0, 0.0]
+
+
+def test_portao_com_valor_nao_finito_nao_passa(tmp_path):
+    _treina_com_portao(tmp_path, {"avaliacao/estrelas": 3.0}, [1.0], extras=[{"estrelas": float("nan")}])
+    assert not (tmp_path / "melhor_rede.pt").exists()
