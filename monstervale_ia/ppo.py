@@ -68,6 +68,9 @@ class ConfigPPO:
     # métrica (maior = melhor) da linha de registro que grava melhor_rede.pt, ex. "janela/tres_estrelas"
     # ou "avaliacao/retorno"; sem barra ("retorno") vale como "avaliacao/retorno"
     chave_melhor: str | None = None
+    # {métrica da linha: mínimo}: com portão, melhor_rede.pt só é gravada (e o melhor só atualizado) quando TODAS
+    # as métricas estão na linha, são finitas e ≥ mínimo. Vazio = sem portão (retomar treinos antigos é seguro).
+    portao_melhor: dict = field(default_factory=dict)
     janela_partidas: int = 200  # últimas K partidas do treino (política sorteada) para janela/*
     criterio_parada: dict = field(default_factory=dict)  # {métrica: mínimo}: todas atingidas = para o treino
     rede_inicial: str | None = None  # rede.pt/melhor_rede.pt de onde partir (ignorado ao retomar)
@@ -669,7 +672,14 @@ def treinar(
             if config.chave_melhor:
                 chave_m = config.chave_melhor if "/" in config.chave_melhor else f"avaliacao/{config.chave_melhor}"
                 valor_melhor = linha.get(chave_m)
-                if valor_melhor is not None and np.isfinite(valor_melhor) and (melhor is None or valor_melhor > melhor):
+                passou = all(
+                    chave in linha and np.isfinite(linha[chave]) and linha[chave] >= minimo
+                    for chave, minimo in config.portao_melhor.items()
+                )
+                if config.portao_melhor and valor_melhor is not None:
+                    linha["portao/passou"] = 1.0 if passou else 0.0
+                if (passou and valor_melhor is not None and np.isfinite(valor_melhor)
+                        and (melhor is None or valor_melhor > melhor)):
                     melhor = float(valor_melhor)
                     melhorou = True
                     torch.save({"rede": rede.state_dict(), "config": asdict(config)}, pasta / "melhor_rede.pt")
