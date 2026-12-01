@@ -46,6 +46,31 @@ ainda ``perfeita``. Com ``tempo_referencia`` = duração da partida, o tempo som
 no máximo −``tempo`` (0,1 nos pesos do plano). Esse ganho máximo vale menos que
 perder a primeira vida (0,05 da vida + 0,25 de bônus perfeita = 0,3): a rede
 nunca deve trocar segurança por pressa.
+
+Decidir no fim do surgimento (etapa C2, ``decidir_no_surgimento=True``, desligado por padrão)
+---------------------------------------------------------------------------------------------
+Desligado, "chamar onda" roda até o campo limpar, como descrito acima. Ligado, a rede também
+decide quando a onda TERMINA DE SURGIR (``pode_chamar_onda()`` fica verdadeiro com monstros
+ainda em campo), como o humano faz. O fluxo de "chamar onda" passa a ser: a simulação roda
+quadro a quadro até a partida acabar, OU o campo limpar (construção normal; se o campo limpa e o
+surgimento acaba no mesmo quadro, vale o campo limpo), OU o surgimento acabar com monstros em
+campo (ponto de decisão do MEIO DA ONDA). Se não sobra onda para chamar (a última já foi
+chamada), não há ponto do meio: roda até o fim.
+
+No meio da onda o contador de ações por construção zera e a máscara permite posicionar,
+melhorar e dispensar (ouro e regras do jogo), chamar a próxima onda (com o bônus de chamada
+antecipada do jogo; roda até o próximo ponto) e ``ACAO_ESPERAR`` (roda até o campo limpar, sem
+parar em outro ponto do meio da onda, e volta à construção normal). Depois de
+``max_acoes_por_construcao`` ações só restam chamar e esperar. Esperar fora do meio da onda é
+sempre proibido (inclusive na construção com campo limpo). Ações que rodam tempo (chamar e
+esperar) pagam a recompensa de sempre sobre o trecho rodado; as de construção valem 0.
+
+Ligado: ``action_space = Discrete(N_ACOES + 1)`` (``ACAO_ESPERAR = N_ACOES = 1981``, máscara de
+1982 posições) e o vetor ``global`` ganha 3 valores no FIM: monstros vivos em campo ÷
+ESCALA_MONSTROS, progresso na rota do monstro mais avançado (0 a 1; 0 sem monstros) e 1.0 se
+o ambiente está num ponto do meio da onda (senão 0.0). ``info["meio_de_onda"]`` existe sempre
+(False desligado). Instantâneos de início tardio só são capturados na construção com campo
+limpo. As ações do meio da onda entram no relatório com o tempo real da simulação.
 """
 
 from __future__ import annotations
@@ -77,12 +102,14 @@ TIPO_DISPENSAR = len(CLASSES) + 1  # 8
 TIPOS_POR_CELULA = len(CLASSES) + 2  # 9
 ACAO_CHAMAR = TIPOS_POR_CELULA * CELULAS  # 1980
 N_ACOES = ACAO_CHAMAR + 1  # 1981
+ACAO_ESPERAR = N_ACOES  # 1981: só existe com decidir_no_surgimento
 
 CANAIS = [
     "construivel", "caminho", "progresso_rota", "rota_proxima_onda",
     *[f"classe_{c}" for c in CLASSES], "nivel",
 ]
 N_GLOBAL = 1 + 1 + 1 + len(MONSTROS) + len(CLASSES) + len(CLASSES) + 1 + 1  # 29
+N_GLOBAL_SURGIMENTO = 3  # a mais, no fim, com decidir_no_surgimento
 
 # Escalas para deixar os números perto de [0, 1] (redes aprendem melhor assim).
 ESCALA_OURO = 1000.0
@@ -111,6 +138,8 @@ def acao_para_texto(acao: int) -> str:
     """Descrição legível de uma ação (para depurar e para relatórios)."""
     if acao == ACAO_CHAMAR:
         return "chamar onda"
+    if acao == ACAO_ESPERAR:
+        return "esperar o campo limpar"
     tipo, celula = divmod(acao, CELULAS)
     y, x = divmod(celula, COLUNAS)
     if tipo < len(CLASSES):
@@ -137,6 +166,7 @@ class AmbienteMonstervale(gym.Env):
         inicio_tardio: float = 0.0,
         onda_inicio_tardio: int = 9,
         max_instantaneos: int = 16,
+        decidir_no_surgimento: bool = False,
     ) -> None:
         if not 0.0 <= inicio_tardio <= 1.0:
             raise ValueError(f"inicio_tardio deve estar em [0, 1], veio {inicio_tardio}")
@@ -146,6 +176,8 @@ class AmbienteMonstervale(gym.Env):
         if desconhecidas:
             raise ValueError(f"classe(s) de bloqueio desconhecida(s): {desconhecidas}; use {CLASSES}")
         self.fase = fase
+        self.decidir_no_surgimento = bool(decidir_no_surgimento)
+        self._meio_de_onda = False  # parado num ponto de decisão do meio da onda?
         self.bloqueio = tuple(bloqueio)
         self.fracao_bloqueio = float(fracao_bloqueio)
         # Composição do exército no momento da última chamada de onda (-1 se o último passo não foi
@@ -181,10 +213,12 @@ class AmbienteMonstervale(gym.Env):
             [float(self._catalogo["units"][c]["levels"][0]["cost"]) for c in CLASSES], dtype=np.float32
         )
 
-        self.action_space = spaces.Discrete(N_ACOES)
+        n_acoes = N_ACOES + 1 if self.decidir_no_surgimento else N_ACOES
+        n_global = N_GLOBAL + (N_GLOBAL_SURGIMENTO if self.decidir_no_surgimento else 0)
+        self.action_space = spaces.Discrete(n_acoes)
         self.observation_space = spaces.Dict({
             "grid": spaces.Box(0.0, 1.0, shape=(len(CANAIS), LINHAS, COLUNAS), dtype=np.float32),
-            "global": spaces.Box(0.0, np.inf, shape=(N_GLOBAL,), dtype=np.float32),
+            "global": spaces.Box(0.0, np.inf, shape=(n_global,), dtype=np.float32),
         })
 
         self.sim: Simulacao | None = None
@@ -212,6 +246,7 @@ class AmbienteMonstervale(gym.Env):
         self.sim.registrar_eventos = self.gravar
         self.relatorio = Relatorio(self.fase) if self.gravar else None
         self._acoes_nesta_construcao = 0
+        self._meio_de_onda = False
         self.historico = []
         self._colocou = np.zeros(len(CLASSES), dtype=int)
         if tardia:
@@ -247,7 +282,7 @@ class AmbienteMonstervale(gym.Env):
         # é o de antes da chamada.
         self.composicao_chamada = self._composicao() if acao == ACAO_CHAMAR else -1
 
-        if acao != ACAO_CHAMAR:
+        if acao != ACAO_CHAMAR and acao != ACAO_ESPERAR:
             self._construir(acao)
             self._acoes_nesta_construcao += 1
             self._consumir_eventos()
@@ -255,9 +290,11 @@ class AmbienteMonstervale(gym.Env):
 
         vidas_antes = self.sim.vidas
         quadro_antes = self.quadro
-        self.sim.chamar_onda()
-        self._consumir_eventos()
-        truncado = self._rodar_onda()
+        if acao == ACAO_CHAMAR:
+            self.sim.chamar_onda()
+            self._consumir_eventos()
+        # Esperar nunca para em outro ponto do meio da onda; chamar para (se estiver ligado).
+        truncado = self._rodar_onda(parar_no_meio=self.decidir_no_surgimento and acao == ACAO_CHAMAR)
         segundos = (self.quadro - quadro_antes) / 60.0
         self._acoes_nesta_construcao = 0
 
@@ -275,8 +312,8 @@ class AmbienteMonstervale(gym.Env):
             recompensa += self.recompensas.derrota * (faltavam / total)
         if (terminou or truncado) and self.relatorio is not None:
             self.relatorio.terminar(self.sim.estado, self.sim)
-        if not (terminou or truncado):
-            self._capturar_instantaneo()
+        if not (terminou or truncado) and not self._meio_de_onda:
+            self._capturar_instantaneo(chamou=acao == ACAO_CHAMAR)
         return self._observacao(), float(recompensa), terminou, truncado, self._info()
 
     # --- Início tardio ------------------------------------------------------------
@@ -304,13 +341,13 @@ class AmbienteMonstervale(gym.Env):
             memo[id(rota)] = rota
         return copy.deepcopy(sim, memo)
 
-    def _capturar_instantaneo(self) -> None:
+    def _capturar_instantaneo(self, chamou: bool = True) -> None:
         """Guarda a fase de construção que começa agora, se for tardia (só de partidas completas).
 
         Só vale depois de uma chamada de onda; o ambiente fica na construção com o campo limpo.
         Não consome o gerador quando o reservatório ainda não está cheio.
         """
-        if self.inicio_tardio <= 0.0 or self._tardia or self._bloqueada is not None or self.composicao_chamada < 0:
+        if self.inicio_tardio <= 0.0 or self._tardia or self._bloqueada is not None or (self.composicao_chamada < 0 and chamou):
             return
         sim = self.sim
         if sim.ondas_iniciadas() + 1 < self.onda_inicio_tardio or not sim.pode_chamar_onda():
@@ -322,12 +359,14 @@ class AmbienteMonstervale(gym.Env):
             self._instantaneos[int(self.np_random.integers(self.max_instantaneos))] = item
 
     def action_masks(self) -> np.ndarray:
-        """Quais das 1981 ações são válidas agora (formato usado pelo MaskablePPO)."""
+        """Quais ações são válidas agora (1981; 1982 com decidir_no_surgimento). Formato do MaskablePPO."""
         sim = self.sim
-        mascara = np.zeros(N_ACOES, dtype=bool)
+        mascara = np.zeros(self.action_space.n, dtype=bool)
         if sim is None or sim.estado != "playing":
             return mascara
         mascara[ACAO_CHAMAR] = sim.pode_chamar_onda()
+        if self.decidir_no_surgimento:
+            mascara[ACAO_ESPERAR] = self._meio_de_onda
         if self._acoes_nesta_construcao >= self.max_acoes_por_construcao:
             return mascara
         for k, classe in enumerate(CLASSES):
@@ -365,13 +404,22 @@ class AmbienteMonstervale(gym.Env):
         # A máscara garante que só ações válidas chegam aqui; se falhar, é bug.
         assert ok, f"ação marcada como válida falhou: {acao_para_texto(acao)}"
 
-    def _rodar_onda(self) -> bool:
-        """Roda a simulação até a onda acabar. Devolve True se bateu na trava de tempo."""
+    def _rodar_onda(self, parar_no_meio: bool = False) -> bool:
+        """Roda a simulação até a onda acabar. Devolve True se bateu na trava de tempo.
+
+        Com ``parar_no_meio``, também para quando o surgimento acaba com monstros em campo e ainda
+        há onda para chamar (ponto de decisão do meio da onda); o campo limpo tem prioridade.
+        """
+        self._meio_de_onda = False
+        self._acoes_nesta_construcao = 0
         for _ in range(QUADROS_MAXIMOS_POR_ONDA):
             self.sim.passo(PASSO)
             self.quadro += 1
             self._consumir_eventos()
             if self.sim.estado != "playing" or self.sim.campo_limpo():
+                return False
+            if parar_no_meio and self.sim.pode_chamar_onda():
+                self._meio_de_onda = True
                 return False
         return True
 
@@ -417,7 +465,17 @@ class AmbienteMonstervale(gym.Env):
             self._custos / ESCALA_CUSTO,
             [sim.bonus_chamada_antecipada() / ESCALA_BONUS,
              (self.max_acoes_por_construcao - self._acoes_nesta_construcao) / self.max_acoes_por_construcao],
-        ]).astype(np.float32)
+        ])
+        if self.decidir_no_surgimento:
+            progresso = max(
+                (min(m.distancia / m.comprimento_rota(), 1.0) for m in sim.monstros if m.comprimento_rota() > 0),
+                default=0.0,
+            )
+            globais = np.concatenate([
+                globais,
+                [len(sim.monstros) / ESCALA_MONSTROS, progresso, 1.0 if self._meio_de_onda else 0.0],
+            ])
+        globais = globais.astype(np.float32)
         return {"grid": grid, "global": globais}
 
     def _composicao(self) -> int:
@@ -437,6 +495,7 @@ class AmbienteMonstervale(gym.Env):
             "vidas": sim.vidas,
             "ouro": sim.ouro,
             "estado": sim.estado,
+            "meio_de_onda": self._meio_de_onda,
             "estrelas": sim.estrelas() if sim.estado == "won" else 0,
             "bloqueio": 0.0 if self._bloqueada is None else 1.0,
             "composicao": self._composicao(),
@@ -489,6 +548,8 @@ class AmbienteMonstervale(gym.Env):
         for quadro, acao in self.historico:
             if acao == ACAO_CHAMAR:
                 roteiro.append([quadro, "call"])
+                continue
+            if acao == ACAO_ESPERAR:  # esperar é só não fazer nada: o roteiro não precisa dela
                 continue
             tipo, celula = divmod(acao, CELULAS)
             y, x = divmod(celula, COLUNAS)

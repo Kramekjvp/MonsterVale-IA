@@ -20,7 +20,7 @@ from monstervale_ia.ppo import ConfigPPO, selecionar_para_janela, treinar
 from monstervale_ia.trabalhador import chave_final
 
 REDE_PEQUENA = {"largura": 8, "camadas": 1, "oculta": 8}
-CHAVES_NOVAS = ("inicio_tardio", "onda_inicial")
+CHAVES_NOVAS = ("inicio_tardio", "onda_inicial", "meio_de_onda")
 
 
 # --- Ferramentas -------------------------------------------------------------------------------
