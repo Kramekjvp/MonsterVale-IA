@@ -71,6 +71,19 @@ ESCALA_MONSTROS, progresso na rota do monstro mais avançado (0 a 1; 0 sem monst
 o ambiente está num ponto do meio da onda (senão 0.0). ``info["meio_de_onda"]`` existe sempre
 (False desligado). Instantâneos de início tardio só são capturados na construção com campo
 limpo. As ações do meio da onda entram no relatório com o tempo real da simulação.
+
+Decidir por ouro (etapa C3, ``decidir_por_ouro=True``, exige a C2; desligado por padrão)
+----------------------------------------------------------------------------------------
+Os humanos melhoram no MEIO da onda, quando o ouro dos abates paga. Ligado, a onda em andamento
+também PARA quando o ouro passa a pagar uma ação de colocar ou melhorar que não pagava no último
+ponto de decisão (o conjunto de ações de construção da máscara cresce). Limites: no máximo
+``max_pontos_ouro`` paradas por onda (padrão 6; o contador zera a cada chamada) e ``intervalo_min_ouro``
+quadros desde o último ponto de decisão (padrão 120). Nesses pontos ``info["meio_de_onda"]`` é True,
+o contador de ações zera e valem construir, melhorar, dispensar, esperar (roda até o próximo ponto:
+ouro, fim do surgimento ou campo limpo) e chamar (só se a máscara permitir). Mesmos globais e mesmas
+1982 ações da C2. A parada por ouro vale também na última onda (onde não há mais o que chamar).
+A checagem é uma comparação por quadro do ouro com o menor custo ainda não pago (``_limiar_ouro``),
+sem refazer a máscara.
 """
 
 from __future__ import annotations
@@ -167,7 +180,14 @@ class AmbienteMonstervale(gym.Env):
         onda_inicio_tardio: int = 9,
         max_instantaneos: int = 16,
         decidir_no_surgimento: bool = False,
+        decidir_por_ouro: bool = False,
+        max_pontos_ouro: int = 6,
+        intervalo_min_ouro: int = 120,
     ) -> None:
+        if decidir_por_ouro and not decidir_no_surgimento:
+            raise ValueError("decidir_por_ouro exige decidir_no_surgimento=True")
+        if max_pontos_ouro < 0 or intervalo_min_ouro < 0:
+            raise ValueError("max_pontos_ouro e intervalo_min_ouro devem ser >= 0")
         if not 0.0 <= inicio_tardio <= 1.0:
             raise ValueError(f"inicio_tardio deve estar em [0, 1], veio {inicio_tardio}")
         if onda_inicio_tardio < 1 or max_instantaneos < 1:
@@ -178,6 +198,10 @@ class AmbienteMonstervale(gym.Env):
         self.fase = fase
         self.decidir_no_surgimento = bool(decidir_no_surgimento)
         self._meio_de_onda = False  # parado num ponto de decisão do meio da onda?
+        self.decidir_por_ouro = bool(decidir_por_ouro)
+        self.max_pontos_ouro = int(max_pontos_ouro)
+        self.intervalo_min_ouro = int(intervalo_min_ouro)
+        self._paradas_ouro = 0  # paradas por ouro já feitas na onda atual
         self.bloqueio = tuple(bloqueio)
         self.fracao_bloqueio = float(fracao_bloqueio)
         # Composição do exército no momento da última chamada de onda (-1 se o último passo não foi
@@ -247,6 +271,7 @@ class AmbienteMonstervale(gym.Env):
         self.relatorio = Relatorio(self.fase) if self.gravar else None
         self._acoes_nesta_construcao = 0
         self._meio_de_onda = False
+        self._paradas_ouro = 0
         self.historico = []
         self._colocou = np.zeros(len(CLASSES), dtype=int)
         if tardia:
@@ -293,8 +318,13 @@ class AmbienteMonstervale(gym.Env):
         if acao == ACAO_CHAMAR:
             self.sim.chamar_onda()
             self._consumir_eventos()
-        # Esperar nunca para em outro ponto do meio da onda; chamar para (se estiver ligado).
-        truncado = self._rodar_onda(parar_no_meio=self.decidir_no_surgimento and acao == ACAO_CHAMAR)
+        if acao == ACAO_CHAMAR:
+            self._paradas_ouro = 0  # onda nova: o orçamento de paradas por ouro volta
+        # C2: esperar nunca para em outro ponto do meio da onda; chamar para (se estiver ligado).
+        # C3: esperar também para no fim do surgimento (se ele ainda não aconteceu) e nos pontos de ouro.
+        parar_no_meio = self.decidir_no_surgimento and (
+            acao == ACAO_CHAMAR or (self.decidir_por_ouro and not self.sim.pode_chamar_onda()))
+        truncado = self._rodar_onda(parar_no_meio=parar_no_meio, parar_ouro=self.decidir_por_ouro)
         segundos = (self.quadro - quadro_antes) / 60.0
         self._acoes_nesta_construcao = 0
 
@@ -404,14 +434,40 @@ class AmbienteMonstervale(gym.Env):
         # A máscara garante que só ações válidas chegam aqui; se falhar, é bug.
         assert ok, f"ação marcada como válida falhou: {acao_para_texto(acao)}"
 
-    def _rodar_onda(self, parar_no_meio: bool = False) -> bool:
+    def _limiar_ouro(self) -> float:
+        """Menor custo de colocar ou melhorar que o ouro de agora NÃO paga (inf se não há).
+
+        Durante a onda o ouro só sobe: quando chega a esse custo, o conjunto de ações de construção
+        permitidas pela máscara cresce. É uma conta barata (uma vez por trecho rodado), no lugar de
+        refazer a máscara a cada quadro.
+        """
+        sim, ouro, menor = self.sim, self.sim.ouro, float("inf")
+        if len(sim.humanos) < len(self.mapa.construiveis):
+            for k, classe in enumerate(CLASSES):
+                if self._liberadas_partida[k]:
+                    custo = sim.custo_humano(classe)
+                    if ouro < custo < menor:
+                        menor = custo
+        for humano in sim.humanos:
+            if humano.pode_melhorar():
+                custo = humano.custo_melhoria()
+                if ouro < custo < menor:
+                    menor = custo
+        return menor
+
+    def _rodar_onda(self, parar_no_meio: bool = False, parar_ouro: bool = False) -> bool:
         """Roda a simulação até a onda acabar. Devolve True se bateu na trava de tempo.
 
         Com ``parar_no_meio``, também para quando o surgimento acaba com monstros em campo e ainda
         há onda para chamar (ponto de decisão do meio da onda); o campo limpo tem prioridade.
+        Com ``parar_ouro`` (etapa C3), também para quando o ouro passa a pagar uma ação de colocar ou
+        melhorar que não pagava no ponto de decisão de onde saiu, respeitando ``max_pontos_ouro`` por
+        onda e ``intervalo_min_ouro`` quadros entre paradas.
         """
         self._meio_de_onda = False
         self._acoes_nesta_construcao = 0
+        limiar = self._limiar_ouro() if parar_ouro and self._paradas_ouro < self.max_pontos_ouro else float("inf")
+        quadro_decisao = self.quadro
         for _ in range(QUADROS_MAXIMOS_POR_ONDA):
             self.sim.passo(PASSO)
             self.quadro += 1
@@ -419,6 +475,11 @@ class AmbienteMonstervale(gym.Env):
             if self.sim.estado != "playing" or self.sim.campo_limpo():
                 return False
             if parar_no_meio and self.sim.pode_chamar_onda():
+                self._meio_de_onda = True
+                return False
+            if (self.sim.ouro >= limiar and self.quadro - quadro_decisao >= self.intervalo_min_ouro
+                    and self._paradas_ouro < self.max_pontos_ouro):
+                self._paradas_ouro += 1
                 self._meio_de_onda = True
                 return False
         return True
@@ -496,6 +557,7 @@ class AmbienteMonstervale(gym.Env):
             "ouro": sim.ouro,
             "estado": sim.estado,
             "meio_de_onda": self._meio_de_onda,
+            **({"paradas_ouro": self._paradas_ouro} if self.decidir_por_ouro else {}),
             "estrelas": sim.estrelas() if sim.estado == "won" else 0,
             "bloqueio": 0.0 if self._bloqueada is None else 1.0,
             "composicao": self._composicao(),
