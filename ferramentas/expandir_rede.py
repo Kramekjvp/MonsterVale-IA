@@ -6,7 +6,7 @@ são zero, e a linha de "esperar" é cópia da de "chamar" com uma margem somada
 
 Uso:
   uv run python ferramentas/expandir_rede.py ANTIGA.pt --globais-novos 3 --acoes-globais 2 \\
-      --saida NOVA.pt [--margem-esperar 5] [--destilar-fase level_02 [--partidas 64] [--epocas 300] [--coef-valor 1]]
+      --saida NOVA.pt [--margem-esperar 5] [--destilar-fase level_02 [--partidas 64] [--epocas 300] [--coef-valor 1] [--prob-esperar-meio 1]]
 
 Com --destilar-fase, depois de expandir a rede nova copia a política E o valor da rede ANTIGA
 (imitacao.destilacao_com_esperar + destilar): partidas sorteadas da antiga no modo antigo, repetidas no modo
@@ -38,7 +38,8 @@ def jogar_gulosa_nova(rede: RedePolitica, fase: str) -> dict:
 
 
 def _destilar_antiga(formato_antigo: dict, estado_antigo: dict, rede_nova: RedePolitica, fase: str,
-                     partidas: int, epocas: int, coef_valor: float, kl_alvo: float) -> dict:
+                     partidas: int, epocas: int, coef_valor: float, kl_alvo: float,
+                     prob_esperar_meio: float = 1.0) -> dict:
     """Destila política e valor da rede antiga na ``rede_nova`` e confere o jogo no modo novo."""
     from monstervale_ia.imitacao import destilacao_com_esperar, destilar, jogar_sorteada
 
@@ -46,7 +47,8 @@ def _destilar_antiga(formato_antigo: dict, estado_antigo: dict, rede_nova: RedeP
     antiga.load_state_dict(estado_antigo)
     antiga.eval()
     # sementes de treino longe das 0..39 da avaliação
-    exemplos = destilacao_com_esperar(antiga, fase, partidas=partidas, semente=1000)
+    exemplos = destilacao_com_esperar(antiga, fase, partidas=partidas, semente=1000,
+                                      prob_esperar_meio=prob_esperar_meio)
     print(f"destilação: {len(exemplos)} exemplos de {partidas} partidas ({int(exemplos.tem_valor.sum())} com valor)")
     historico = destilar(rede_nova, exemplos, epocas=epocas, coef_valor=coef_valor, parar_em_kl=kl_alvo, imprimir_a_cada=10)
     final = historico[-1]
@@ -62,14 +64,14 @@ def _destilar_antiga(formato_antigo: dict, estado_antigo: dict, rede_nova: RedeP
         print(f"sorteada {nome}, 40 partidas: vitórias {x['vitorias']:.0%}, 3 estrelas {x['tres_estrelas']:.0%},"
               f" vidas {x['vidas']:.1f}, chamadas no meio {x['chamadas_no_meio']:.2f}")
     return {"fase": fase, "partidas": partidas, "epocas": final["epoca"], "kl": final["kl"],
-            "erro_valor": final["erro_valor"], "coef_valor": coef_valor,
+            "erro_valor": final["erro_valor"], "coef_valor": coef_valor, "prob_esperar_meio": prob_esperar_meio,
             "sorteada_antiga": s_antiga, "sorteada_nova": s_nova}
 
 
 def expandir_arquivo(
     antiga: str | Path, saida: str | Path, globais_novos: int, acoes_globais: int, margem_esperar: float = 5.0,
     destilar_fase: str | None = None, partidas: int = 64, epocas: int = 300, coef_valor: float = 1.0,
-    kl_alvo: float = 2e-4,
+    kl_alvo: float = 2e-4, prob_esperar_meio: float = 1.0,
 ) -> dict:
     """Lê ``antiga`` ({"rede", "config"}), grava ``saida`` no mesmo formato e devolve o conteúdo."""
     salvo = torch.load(antiga, map_location="cpu", weights_only=False)
@@ -84,7 +86,8 @@ def expandir_arquivo(
 
     destilacao = None
     if destilar_fase:
-        destilacao = _destilar_antiga(formato_antigo, salvo["rede"], rede_nova, destilar_fase, partidas, epocas, coef_valor, kl_alvo)
+        destilacao = _destilar_antiga(formato_antigo, salvo["rede"], rede_nova, destilar_fase, partidas, epocas, coef_valor, kl_alvo,
+                                   prob_esperar_meio)
 
     config = copy.deepcopy(salvo.get("config", {}))
     # o que o ConfigPPO.rede precisa para recriar a rede (criar_rede deduz o resto do ambiente)
@@ -109,9 +112,12 @@ def main() -> None:
     p.add_argument("--epocas", type=int, default=300, help="máximo de épocas da destilação")
     p.add_argument("--coef-valor", type=float, default=1.0, help="peso da perda de valor na destilação")
     p.add_argument("--kl-alvo", type=float, default=2e-4, help="a destilação para quando a KL média fica abaixo disto")
+    p.add_argument("--prob-esperar-meio", type=float, default=1.0,
+                   help="alvo de esperar no meio da onda (o resto vai para chamar, se a máscara permitir)")
     p.add_argument("--saida", required=True)
     a = p.parse_args()
-    expandir_arquivo(a.antiga, a.saida, a.globais_novos, a.acoes_globais, a.margem_esperar, a.destilar_fase, a.partidas, a.epocas, a.coef_valor, a.kl_alvo)
+    expandir_arquivo(a.antiga, a.saida, a.globais_novos, a.acoes_globais, a.margem_esperar, a.destilar_fase, a.partidas, a.epocas, a.coef_valor, a.kl_alvo,
+                    a.prob_esperar_meio)
     print(f"rede expandida gravada em {a.saida}")
 
 

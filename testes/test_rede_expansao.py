@@ -306,6 +306,36 @@ def test_destilar_reduz_kl_e_erro_de_valor_e_esperar_recebe_a_massa():
     assert p[torch.as_tensor(meio), ACAO_ESPERAR].mean() > 0.9  # esperar leva a massa no meio da onda
 
 
+def test_destilar_com_prob_esperar_meio_deixa_probabilidade_de_chamar():
+    from monstervale_ia.ambiente import ACAO_CHAMAR, ACAO_ESPERAR, TIPOS_POR_CELULA, AmbienteMonstervale
+    from monstervale_ia.imitacao import destilacao_com_esperar, destilar
+    from monstervale_ia.ppo import criar_rede
+
+    antiga = _rede_pequena_do_ambiente("level_01")
+    env = AmbienteMonstervale("level_01", decidir_no_surgimento=True)
+    torch.manual_seed(3)
+    nova = criar_rede(env, TIPOS_POR_CELULA, largura=8, camadas=2, oculta=8)
+    nova.load_state_dict(expandir_pesos(antiga.state_dict(), nova))
+
+    exemplos = destilacao_com_esperar(antiga, "level_01", partidas=3, semente=0, prob_esperar_meio=0.8)
+    meio = ~exemplos.tem_valor
+    com_chamar = meio & exemplos.mascaras[:, ACAO_CHAMAR]
+    assert com_chamar.any()
+    assert np.allclose(exemplos.alvos[com_chamar, ACAO_ESPERAR], 0.8)
+    assert np.allclose(exemplos.alvos[com_chamar, ACAO_CHAMAR], 0.2, atol=1e-6)
+    assert np.all(exemplos.alvos[meio & ~exemplos.mascaras[:, ACAO_CHAMAR], ACAO_ESPERAR] == 1.0)
+    assert np.all(exemplos.alvos[exemplos.tem_valor, ACAO_ESPERAR] == 0.0)  # pontos normais como antes
+    assert np.allclose(exemplos.alvos.sum(1), 1.0, atol=1e-5)
+
+    destilar(nova, exemplos, epocas=60, coef_valor=1.0, taxa=3e-3, parar_em_kl=0.0, decaimento_taxa=1.0)
+    with torch.no_grad():
+        notas, _ = nova(torch.as_tensor(exemplos.grid), torch.as_tensor(exemplos.globais))
+        p = torch.softmax(notas.masked_fill(~torch.as_tensor(exemplos.mascaras), -1e8), -1)
+    sel = torch.as_tensor(com_chamar)
+    assert 0.7 < float(p[sel, ACAO_ESPERAR].mean()) < 0.9
+    assert 0.1 < float(p[sel, ACAO_CHAMAR].mean()) < 0.3
+
+
 @pytest.mark.lento
 @pytest.mark.parametrize("fase", ["level_02", "level_05"])
 def test_expandir_destilando_joga_igual_a_antiga(fase, tmp_path, capsys):

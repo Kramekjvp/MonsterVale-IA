@@ -473,14 +473,18 @@ def _partida_sorteada_antiga(rede_antiga, fase: str, semente: int) -> dict:
     return {"acoes": acoes, "probs": probs, "valores": valores, "final": (env.sim.estado, env.sim.vidas, env.quadro)}
 
 
-def destilacao_com_esperar(rede_antiga, fase: str, partidas: int = 64, semente: int = 0) -> ExemplosDestilacao:
+def destilacao_com_esperar(
+    rede_antiga, fase: str, partidas: int = 64, semente: int = 0, prob_esperar_meio: float = 1.0,
+) -> ExemplosDestilacao:
     """Exemplos para a rede expandida copiar a política E o valor da antiga, sem mudar de comportamento.
 
     Para cada semente em ``semente .. semente + partidas - 1``: joga a rede antiga SORTEADA no modo antigo,
     gravando a distribuição (softmax mascarado) e o valor em cada passo; repete as ações no modo novo,
     inserindo ESPERAR nos pontos do meio da onda, e confere que estado, vidas e quadros finais são iguais.
     Pontos normais: alvo = distribuição antiga (esperar = 0) e valor = valor antigo. Pontos do meio da onda:
-    alvo = esperar com probabilidade 1, sem alvo de valor.
+    alvo = esperar com probabilidade ``prob_esperar_meio`` (padrão 1) e chamar com 1 − ``prob_esperar_meio``
+    (só se a máscara permitir chamar ali; senão one-hot em esperar), sem alvo de valor. Com prob < 1 a rede
+    destilada guarda alguma probabilidade de chamar no meio da onda, e o PPO consegue explorar.
     """
     rede_antiga.eval()
     grids, globais, mascaras, alvos, valores, tem, resultados = [], [], [], [], [], [], []
@@ -509,9 +513,15 @@ def destilacao_com_esperar(rede_antiga, fase: str, partidas: int = 64, semente: 
 
         esperar = np.zeros(n_novo, dtype=np.float32)
         esperar[ACAO_ESPERAR] = 1.0
+        meio_misto = esperar.copy()
+        meio_misto[ACAO_ESPERAR], meio_misto[ACAO_CHAMAR] = prob_esperar_meio, 1.0 - prob_esperar_meio
+
+        def alvo_do_meio() -> np.ndarray:
+            return meio_misto if env.action_masks()[ACAO_CHAMAR] else esperar
+
         for acao, prob, valor in zip(antiga["acoes"], antiga["probs"], antiga["valores"]):
             while meio and not terminou:
-                gravar(esperar, None)
+                gravar(alvo_do_meio(), None)
                 passo(ACAO_ESPERAR)
             if terminou:
                 break
@@ -520,7 +530,7 @@ def destilacao_com_esperar(rede_antiga, fase: str, partidas: int = 64, semente: 
             gravar(alvo, valor)
             passo(int(acao))
         while not terminou:
-            gravar(esperar, None)
+            gravar(alvo_do_meio(), None)
             passo(ACAO_ESPERAR)
         final = (env.sim.estado, env.sim.vidas, env.quadro)
         if final != antiga["final"]:
