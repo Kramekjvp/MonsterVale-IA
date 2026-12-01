@@ -36,6 +36,7 @@ from monstervale_ia.ambiente import (
     indice_acao,
 )
 from monstervale_ia.ppo import escolher, perda_imitacao
+from monstervale_ia.rede import NOTA_PROIBIDA
 
 RAIZ = Path(__file__).resolve().parent.parent
 PASTA_PARTIDAS = RAIZ / "jogo" / "tests" / "fixtures" / "partidas"
@@ -428,6 +429,179 @@ def demonstracao_com_esperar(rede_antiga, fase: str, arquivo: str = "") -> Demon
         resultado_humano=antiga.estado, estrelas_humano=antiga.estrelas, vidas_humano=antiga.vidas,
         quadros=env.quadro,
     )
+
+
+# --- Destilação da política e do valor da rede antiga para a rede expandida (etapa C2) ------------------
+
+
+@dataclass
+class ExemplosDestilacao:
+    """Passos de várias partidas no modo "decidir no surgimento", com os alvos da rede antiga."""
+
+    grid: np.ndarray  # [n, C, A, L] float32
+    globais: np.ndarray  # [n, G] float32
+    mascaras: np.ndarray  # [n, N_ACOES + 1] bool (a do modo novo)
+    alvos: np.ndarray  # [n, N_ACOES + 1] float32: distribuição-alvo
+    valores: np.ndarray  # [n] float32: valor da rede antiga (0 onde não há)
+    tem_valor: np.ndarray  # [n] bool
+    resultados: list  # (estado, vidas, quadros) de cada partida
+
+    def __len__(self) -> int:
+        return len(self.valores)
+
+
+def _partida_sorteada_antiga(rede_antiga, fase: str, semente: int) -> dict:
+    """Joga a rede antiga SORTEADA (modo antigo) e grava ação, probabilidades e valor de cada passo."""
+    env = AmbienteMonstervale(fase, decidir_no_surgimento=False)
+    env.reset(seed=semente)
+    rng = np.random.default_rng(semente)
+    acoes, probs, valores = [], [], []
+    terminou = False
+    while not terminou:
+        obs, mascara = env._observacao(), env.action_masks()
+        with torch.no_grad():
+            grid = torch.as_tensor(obs["grid"][None], dtype=torch.float32)
+            glob = torch.as_tensor(obs["global"][None], dtype=torch.float32)
+            notas, valor = rede_antiga(grid, glob)
+            notas = notas[0].masked_fill(~torch.as_tensor(mascara), NOTA_PROIBIDA)
+            probs.append(torch.softmax(notas, 0).numpy())
+            valores.append(float(valor[0]))
+        acao = escolher(rede_antiga, obs, mascara, False, rng)
+        acoes.append(acao)
+        _, _, term, trunc, _ = env.step(acao)
+        terminou = term or trunc
+    return {"acoes": acoes, "probs": probs, "valores": valores, "final": (env.sim.estado, env.sim.vidas, env.quadro)}
+
+
+def destilacao_com_esperar(rede_antiga, fase: str, partidas: int = 64, semente: int = 0) -> ExemplosDestilacao:
+    """Exemplos para a rede expandida copiar a política E o valor da antiga, sem mudar de comportamento.
+
+    Para cada semente em ``semente .. semente + partidas - 1``: joga a rede antiga SORTEADA no modo antigo,
+    gravando a distribuição (softmax mascarado) e o valor em cada passo; repete as ações no modo novo,
+    inserindo ESPERAR nos pontos do meio da onda, e confere que estado, vidas e quadros finais são iguais.
+    Pontos normais: alvo = distribuição antiga (esperar = 0) e valor = valor antigo. Pontos do meio da onda:
+    alvo = esperar com probabilidade 1, sem alvo de valor.
+    """
+    rede_antiga.eval()
+    grids, globais, mascaras, alvos, valores, tem, resultados = [], [], [], [], [], [], []
+    for sem in range(semente, semente + partidas):
+        antiga = _partida_sorteada_antiga(rede_antiga, fase, sem)
+        env = AmbienteMonstervale(fase, decidir_no_surgimento=True)
+        env.reset(seed=sem)
+        n_novo = env.action_space.n
+
+        def gravar(alvo: np.ndarray, valor: float | None) -> None:
+            obs, mascara = env._observacao(), env.action_masks()
+            if alvo[~mascara].any():
+                raise AssertionError("o alvo dá probabilidade a uma ação proibida pela máscara do modo novo")
+            grids.append(obs["grid"]), globais.append(obs["global"]), mascaras.append(mascara)
+            alvos.append(alvo)
+            valores.append(0.0 if valor is None else valor)
+            tem.append(valor is not None)
+
+        meio, terminou = False, False
+
+        def passo(acao: int) -> None:
+            nonlocal meio, terminou
+            _, _, term, trunc, info = env.step(acao)
+            meio = bool(info.get("meio_de_onda", False))
+            terminou = term or trunc
+
+        esperar = np.zeros(n_novo, dtype=np.float32)
+        esperar[ACAO_ESPERAR] = 1.0
+        for acao, prob, valor in zip(antiga["acoes"], antiga["probs"], antiga["valores"]):
+            while meio and not terminou:
+                gravar(esperar, None)
+                passo(ACAO_ESPERAR)
+            if terminou:
+                break
+            alvo = np.zeros(n_novo, dtype=np.float32)
+            alvo[: len(prob)] = prob
+            gravar(alvo, valor)
+            passo(int(acao))
+        while not terminou:
+            gravar(esperar, None)
+            passo(ACAO_ESPERAR)
+        final = (env.sim.estado, env.sim.vidas, env.quadro)
+        if final != antiga["final"]:
+            raise AssertionError(f"semente {sem}: a repetição no modo novo divergiu: {final} ≠ {antiga['final']}")
+        resultados.append(final)
+    return ExemplosDestilacao(
+        grid=np.stack(grids), globais=np.stack(globais), mascaras=np.stack(mascaras), alvos=np.stack(alvos),
+        valores=np.array(valores, dtype=np.float32), tem_valor=np.array(tem), resultados=resultados,
+    )
+
+
+def _kl_e_valor(rede, grid, glob, mascara, alvo, valor_alvo, tem_valor):
+    """KL(alvo ‖ política mascarada da rede) por exemplo, erro quadrado de valor (0 onde não há alvo) e valor."""
+    notas, valor = rede(grid, glob)
+    logp = torch.log_softmax(notas.masked_fill(~mascara, NOTA_PROIBIDA), dim=-1)
+    kl = (torch.xlogy(alvo, alvo) - alvo * logp).sum(-1)
+    return kl, ((valor - valor_alvo) ** 2) * tem_valor, valor
+
+
+def destilar(
+    rede_nova, exemplos: ExemplosDestilacao, epocas: int = 300, coef_valor: float = 1.0, taxa: float = 1e-3,
+    semente: int = 1, tamanho_minilote: int = 64, parar_em_kl: float = 1e-3, dispositivo: str = "cpu",
+    imprimir_a_cada: int = 0, decaimento_taxa: float = 0.97,
+) -> list[dict]:
+    """Treina ``rede_nova`` para igualar a distribuição-alvo (KL) e o valor-alvo (MSE, só onde há).
+
+    Para na primeira época cuja KL média (medida depois dela, em modo eval, sobre todos os exemplos) é menor
+    que ``parar_em_kl``. Devolve [{"epoca", "kl", "erro_valor"}, ...] (erro_valor = média de |Δvalor|).
+    """
+    disp = torch.device(dispositivo)
+    rede_nova.to(disp)
+    grid = torch.as_tensor(exemplos.grid, dtype=torch.float32, device=disp)
+    glob = torch.as_tensor(exemplos.globais, dtype=torch.float32, device=disp)
+    mascara = torch.as_tensor(exemplos.mascaras, device=disp)
+    alvo = torch.as_tensor(exemplos.alvos, dtype=torch.float32, device=disp)
+    valor_alvo = torch.as_tensor(exemplos.valores, dtype=torch.float32, device=disp)
+    tem = torch.as_tensor(exemplos.tem_valor, dtype=torch.float32, device=disp)
+    n = len(exemplos)
+    gerador = torch.Generator().manual_seed(semente)
+    otimizador = torch.optim.Adam(rede_nova.parameters(), lr=taxa, eps=1e-5)
+    agenda = torch.optim.lr_scheduler.ExponentialLR(otimizador, gamma=decaimento_taxa)  # a taxa cai a cada época: a KL assenta
+    historico = []
+    for epoca in range(1, epocas + 1):
+        rede_nova.train()
+        ordem = torch.randperm(n, generator=gerador).to(disp)
+        for inicio in range(0, n, tamanho_minilote):
+            ml = ordem[inicio:inicio + tamanho_minilote]
+            kl, erro2, _ = _kl_e_valor(rede_nova, grid[ml], glob[ml], mascara[ml], alvo[ml], valor_alvo[ml], tem[ml])
+            perda = kl.mean() + coef_valor * 0.5 * erro2.sum() / tem[ml].sum().clamp(min=1)
+            otimizador.zero_grad()
+            perda.backward()
+            otimizador.step()
+        agenda.step()
+        rede_nova.eval()
+        with torch.no_grad():
+            kl, _, valor = _kl_e_valor(rede_nova, grid, glob, mascara, alvo, valor_alvo, tem)
+            erro = ((valor - valor_alvo).abs() * tem).sum() / tem.sum().clamp(min=1)
+        historico.append({"epoca": epoca, "kl": float(kl.mean()), "erro_valor": float(erro)})
+        if imprimir_a_cada and epoca % imprimir_a_cada == 0:
+            print(f"  época {epoca}: KL {historico[-1]['kl']:.5f}, erro de valor {historico[-1]['erro_valor']:.4f}", flush=True)
+        if historico[-1]["kl"] < parar_em_kl:
+            break
+    rede_nova.eval()
+    return historico
+
+
+def jogar_sorteada(rede, fase: str, sementes) -> dict:
+    """Partidas SORTEADAS da rede (no modo da própria rede), uma por semente: resumo agregado."""
+    rede.eval()
+    rs = []
+    for sem in sementes:
+        env = AmbienteMonstervale(fase, decidir_no_surgimento=rede.acoes_globais == 2)
+        rs.append(jogar(env, lambda e, rng: escolher(rede, e._observacao(), e.action_masks(), False, rng), sem))
+    n = len(rs)
+    return {
+        "partidas": n,
+        "vitorias": sum(r["estado"] == "won" for r in rs) / n,
+        "tres_estrelas": sum(r["estado"] == "won" and r["estrelas"] == 3 for r in rs) / n,
+        "vidas": sum(r["vidas"] for r in rs) / n,
+        "chamadas_no_meio": sum(r["chamadas_no_meio"] for r in rs) / n,
+    }
 
 
 def jogar_gulosa(rede, fase: str) -> dict:
