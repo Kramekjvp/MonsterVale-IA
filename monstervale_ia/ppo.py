@@ -123,6 +123,9 @@ def _tensores(obs: dict, disp: torch.device) -> tuple[torch.Tensor, torch.Tensor
 
 def criar_rede(env: gym.Env, tipos_por_celula: int, **kwargs) -> RedePolitica:
     espaco = env.observation_space
+    _, altura, largura = espaco["grid"].shape
+    # ações globais (chamar onda, esperar...) = o que sobra depois das ações por célula
+    kwargs.setdefault("acoes_globais", env.action_space.n - tipos_por_celula * altura * largura)
     return RedePolitica(
         canais_grid=espaco["grid"].shape[0],
         tamanho_global=espaco["global"].shape[0],
@@ -717,7 +720,9 @@ def treinar(
 
 def _carregar_rede_inicial(rede: RedePolitica, config: ConfigPPO) -> None:
     salvo = torch.load(config.rede_inicial, map_location="cpu", weights_only=False)
-    if salvo["config"]["rede"] != config.rede:
+    # acoes_globais é deduzida do ambiente; o load_state_dict confere o formato de qualquer jeito
+    sem_globais = lambda d: {k: v for k, v in d.items() if k != "acoes_globais"}  # noqa: E731
+    if sem_globais(salvo["config"]["rede"]) != sem_globais(config.rede):
         raise ValueError(
             f"rede_inicial {config.rede_inicial} tem outra arquitetura: "
             f"salva {salvo['config']['rede']} x atual {config.rede}"
