@@ -431,6 +431,67 @@ def demonstracao_com_esperar(rede_antiga, fase: str, arquivo: str = "") -> Demon
     )
 
 
+def demonstracao_humana_c2(fase: str, caminho: Path | str, semente: int = SEMENTE_REPETICAO) -> Demonstracao:
+    """Repete uma partida humana no modo "decidir no surgimento" (1982 ações), passo a passo.
+
+    Em cada ponto de decisão: junta às pendentes os registros do humano com ``wave <= ondas chamadas``
+    (cada registro só uma vez), aplica na ordem as que a máscara permite (as outras ficam pendentes) e
+    escolhe entre chamar a onda e esperar. Fora do meio da onda chama; no meio da onda chama só se o
+    humano sobrepôs ondas (``started_at`` da onda c < ``cleared_at`` da c-1); senão espera. Grava todos
+    os passos, inclusive os de chamar e esperar. ``invalidas`` = pendentes que sobraram no fim.
+    """
+    dados = json.loads(Path(caminho).read_text(encoding="utf-8"))
+    registros = [r for r in dados["actions"] if r["action"] in ACOES_DE_CONSTRUCAO]
+    ondas = dados.get("waves", [])
+    env = AmbienteMonstervale(fase, decidir_no_surgimento=True)
+    env.reset(seed=semente)
+    grids, globais, mascaras, acoes, recompensas = [], [], [], [], []
+    feitas = chamadas = proximo = 0
+    pendentes: list[dict] = []
+    meio_de_onda = terminou = False
+
+    def passo(acao: int) -> None:
+        nonlocal terminou, meio_de_onda
+        obs, mascara = env._observacao(), env.action_masks()
+        grids.append(obs["grid"]), globais.append(obs["global"]), mascaras.append(mascara), acoes.append(acao)
+        _, r, term, trunc, info = env.step(acao)
+        recompensas.append(r)
+        meio_de_onda = bool(info.get("meio_de_onda", False))
+        terminou = term or trunc
+
+    while not terminou:
+        while proximo < len(registros) and int(registros[proximo]["wave"]) <= chamadas:
+            pendentes.append(registros[proximo])
+            proximo += 1
+        restantes = []
+        for registro in pendentes:
+            acao = _acao_humana(registro)
+            if not terminou and env.action_masks()[acao]:
+                passo(acao)
+                feitas += 1
+            else:
+                restantes.append(registro)
+        pendentes = restantes
+        if terminou:
+            break
+        sobrepos = 0 < chamadas < len(ondas) and ondas[chamadas]["started_at"] < ondas[chamadas - 1]["cleared_at"]
+        if env.action_masks()[ACAO_CHAMAR] and (sobrepos or not meio_de_onda):
+            passo(ACAO_CHAMAR)
+            chamadas += 1
+        else:
+            passo(ACAO_ESPERAR)
+
+    return Demonstracao(
+        arquivo=Path(caminho).name,
+        grid=np.stack(grids), globais=np.stack(globais), mascaras=np.stack(mascaras),
+        acoes=np.array(acoes, dtype=np.int64), recompensas=np.array(recompensas),
+        estado=env.sim.estado, estrelas=env.sim.estrelas() if env.sim.estado == "won" else 0,
+        vidas=env.sim.vidas, feitas=feitas, invalidas=len(pendentes) + len(registros) - proximo,
+        resultado_humano=dados.get("result", ""), estrelas_humano=int(dados.get("stars", 0)),
+        vidas_humano=int(dados.get("lives_final", 0)), quadros=env.quadro,
+    )
+
+
 # --- Destilação da política e do valor da rede antiga para a rede expandida (etapa C2) ------------------
 
 
