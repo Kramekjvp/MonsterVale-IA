@@ -132,3 +132,23 @@ def test_relatorio_com_acoes_no_meio_da_onda(tmp_path):
     assert any(r["wave"] >= 1 for r in env.relatorio.acoes)
     env.salvar_relatorio(tmp_path / "p.json")
     assert (tmp_path / "p.json").exists()
+
+
+def test_ganho_ouro_parada_gera_mais_pontos_e_respeita_limites():
+    base = _jogar(_env(intervalo_min_ouro=30))
+    env = _env(intervalo_min_ouro=30, ganho_ouro_parada=1, max_pontos_ouro=3)
+    denso = _jogar(env)
+    assert all(p <= 3 for _, _, p, _ in denso)
+    com = _jogar(_env(intervalo_min_ouro=30, ganho_ouro_parada=1, max_pontos_ouro=200))
+    assert sum(1 for e in com if not e[3]) > sum(1 for e in base if not e[3])
+
+
+def test_ganho_zero_e_identico():
+    def h(**o):
+        env = _env(**o)
+        _jogar(env)
+        return env.historico
+
+    assert h() == h(ganho_ouro_parada=0)
+    with pytest.raises(ValueError):
+        AmbienteMonstervale(FASE, decidir_no_surgimento=True, decidir_por_ouro=True, ganho_ouro_parada=-1)

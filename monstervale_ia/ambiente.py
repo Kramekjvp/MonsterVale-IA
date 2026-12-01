@@ -183,11 +183,12 @@ class AmbienteMonstervale(gym.Env):
         decidir_por_ouro: bool = False,
         max_pontos_ouro: int = 6,
         intervalo_min_ouro: int = 120,
+        ganho_ouro_parada: int = 0,
     ) -> None:
         if decidir_por_ouro and not decidir_no_surgimento:
             raise ValueError("decidir_por_ouro exige decidir_no_surgimento=True")
-        if max_pontos_ouro < 0 or intervalo_min_ouro < 0:
-            raise ValueError("max_pontos_ouro e intervalo_min_ouro devem ser >= 0")
+        if max_pontos_ouro < 0 or intervalo_min_ouro < 0 or ganho_ouro_parada < 0:
+            raise ValueError("max_pontos_ouro, intervalo_min_ouro e ganho_ouro_parada devem ser >= 0")
         if not 0.0 <= inicio_tardio <= 1.0:
             raise ValueError(f"inicio_tardio deve estar em [0, 1], veio {inicio_tardio}")
         if onda_inicio_tardio < 1 or max_instantaneos < 1:
@@ -201,6 +202,7 @@ class AmbienteMonstervale(gym.Env):
         self.decidir_por_ouro = bool(decidir_por_ouro)
         self.max_pontos_ouro = int(max_pontos_ouro)
         self.intervalo_min_ouro = int(intervalo_min_ouro)
+        self.ganho_ouro_parada = int(ganho_ouro_parada)  # 0 desliga: para também quando o ouro sobe >= X
         self._paradas_ouro = 0  # paradas por ouro já feitas na onda atual
         self.bloqueio = tuple(bloqueio)
         self.fracao_bloqueio = float(fracao_bloqueio)
@@ -462,12 +464,15 @@ class AmbienteMonstervale(gym.Env):
         há onda para chamar (ponto de decisão do meio da onda); o campo limpo tem prioridade.
         Com ``parar_ouro`` (etapa C3), também para quando o ouro passa a pagar uma ação de colocar ou
         melhorar que não pagava no ponto de decisão de onde saiu, respeitando ``max_pontos_ouro`` por
-        onda e ``intervalo_min_ouro`` quadros entre paradas.
+        onda e ``intervalo_min_ouro`` quadros entre paradas. Com ``ganho_ouro_parada`` = X > 0, também para
+        quando o ouro subiu >= X desde o ponto de decisão de onde saiu.
         """
         self._meio_de_onda = False
         self._acoes_nesta_construcao = 0
         limiar = self._limiar_ouro() if parar_ouro and self._paradas_ouro < self.max_pontos_ouro else float("inf")
         quadro_decisao = self.quadro
+        ouro_decisao = self.sim.ouro
+        ganho = self.ganho_ouro_parada if parar_ouro else 0
         for _ in range(QUADROS_MAXIMOS_POR_ONDA):
             self.sim.passo(PASSO)
             self.quadro += 1
@@ -477,7 +482,8 @@ class AmbienteMonstervale(gym.Env):
             if parar_no_meio and self.sim.pode_chamar_onda():
                 self._meio_de_onda = True
                 return False
-            if (self.sim.ouro >= limiar and self.quadro - quadro_decisao >= self.intervalo_min_ouro
+            if ((self.sim.ouro >= limiar or (ganho > 0 and self.sim.ouro - ouro_decisao >= ganho))
+                    and self.quadro - quadro_decisao >= self.intervalo_min_ouro
                     and self._paradas_ouro < self.max_pontos_ouro):
                 self._paradas_ouro += 1
                 self._meio_de_onda = True
