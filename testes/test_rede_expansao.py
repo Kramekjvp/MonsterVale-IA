@@ -15,9 +15,11 @@ from monstervale_ia.ppo import ConfigPPO, _carregar_rede_inicial, criar_rede
 from monstervale_ia.rede import RedePolitica, deduzir_formato, expandir_pesos
 
 RAIZ = Path(__file__).resolve().parent.parent
-REDE_REAL = Path(r"C:\Users\W10\MonsterVale-IA\.claude\worktrees\m6-inicio-97faff\resultados\m8\level_02_rede.pt")
-if not REDE_REAL.exists():
-    REDE_REAL = RAIZ / "resultados" / "m8" / "level_02_rede.pt"
+REDE_REAL = RAIZ / "resultados" / "m8" / "level_02_rede.pt"
+REDES_FASES = {
+    "level_01": RAIZ / "resultados" / "m6" / "level_01_rede_1M.pt",
+    **{f"level_0{i}": RAIZ / "resultados" / "m8" / f"level_0{i}_rede.pt" for i in (2, 3, 4, 5)},
+}
 
 _spec = importlib.util.spec_from_file_location("expandir_rede", RAIZ / "ferramentas" / "expandir_rede.py")
 _ferramenta = importlib.util.module_from_spec(_spec)
@@ -57,7 +59,7 @@ def test_acoes_globais_dois_da_uma_nota_a_mais():
 @pytest.mark.parametrize("globais_novos_zero", [True, False])
 def test_expansao_preserva_a_rede_antiga(globais_novos_zero):
     antiga, nova = _par()
-    nova.load_state_dict(expandir_pesos(antiga.state_dict(), nova, vies_esperar=5.0))
+    nova.load_state_dict(expandir_pesos(antiga.state_dict(), nova, margem_esperar=5.0))
     grid, g_antigo = _entradas(4)
     novos = torch.zeros(4, 3) if globais_novos_zero else torch.rand(4, 3) * 10
     with torch.no_grad():
@@ -66,15 +68,18 @@ def test_expansao_preserva_a_rede_antiga(globais_novos_zero):
     n = notas_a.shape[1]
     assert torch.equal(notas_n[:, :n], notas_a)  # mesmo float
     assert torch.equal(valor_n, valor_a)
-    assert torch.all(notas_n[:, n] == 5.0)  # esperar = vies_esperar
+    # esperar = chamar + margem, em qualquer estado
+    assert torch.allclose(notas_n[:, n] - notas_n[:, n - 1], torch.full((4,), 5.0), atol=1e-4)
 
 
-def test_vies_esperar_configuravel():
+@pytest.mark.parametrize("margem", [5.0, -2.5, 0.0])
+def test_margem_esperar_configuravel(margem):
     antiga, nova = _par()
-    nova.load_state_dict(expandir_pesos(antiga.state_dict(), nova, vies_esperar=-2.5))
+    nova.load_state_dict(expandir_pesos(antiga.state_dict(), nova, margem_esperar=margem))
     with torch.no_grad():
-        notas, _ = nova(*_entradas(7))
-    assert torch.all(notas[:, -1] == -2.5)
+        notas, _ = nova(*_entradas(7, n=16, semente=5))
+    assert notas[:, -2].abs().max() > 0.1  # chamar tem notas variadas: o teste não é trivial
+    assert torch.allclose(notas[:, -1] - notas[:, -2], torch.full((16,), margem), atol=1e-4)
 
 
 def test_expansao_sem_globais_novos_so_acrescenta_esperar():
@@ -156,7 +161,8 @@ def test_ferramenta_grava_rede_que_o_ppo_carrega(tmp_path):
             grid, globais = _entradas(7)
             notas_a, _ = antiga(grid, globais[:, :4])
             notas_n, _ = rede(grid, globais)
-        assert torch.equal(notas_n[:, :-1], notas_a) and torch.all(notas_n[:, -1] == 5.0)
+        assert torch.equal(notas_n[:, :-1], notas_a)
+        assert torch.allclose(notas_n[:, -1] - notas_n[:, -2], torch.full((4,), 5.0), atol=1e-4)
 
     # arquitetura realmente diferente continua sendo recusada
     with pytest.raises(ValueError, match="outra arquitetura"):
@@ -168,12 +174,15 @@ def test_ferramenta_por_linha_de_comando(tmp_path):
     _salvar_antiga(tmp_path / "antiga.pt", antiga)
     r = subprocess.run(
         [sys.executable, str(RAIZ / "ferramentas" / "expandir_rede.py"), str(tmp_path / "antiga.pt"),
-         "--globais-novos", "3", "--acoes-globais", "2", "--saida", str(tmp_path / "nova.pt"), "--vies-esperar", "4"],
+         "--globais-novos", "3", "--acoes-globais", "2", "--saida", str(tmp_path / "nova.pt"), "--margem-esperar", "4"],
         capture_output=True, text=True, encoding="utf-8", cwd=RAIZ,
     )
     assert r.returncode == 0, r.stderr
     dados = torch.load(tmp_path / "nova.pt", map_location="cpu", weights_only=False)
-    assert dados["rede"]["cabeca_chamar.2.bias"][1] == 4.0
+    bias = dados["rede"]["cabeca_chamar.2.bias"]
+    assert torch.isclose(bias[1] - bias[0], torch.tensor(4.0))
+    pesos = dados["rede"]["cabeca_chamar.2.weight"]
+    assert torch.equal(pesos[1], pesos[0])
 
 
 @pytest.mark.skipif(not REDE_REAL.exists(), reason="rede real level_02_rede.pt não existe")
@@ -197,4 +206,46 @@ def test_rede_real_expandida_joga_igual(tmp_path):
     assert torch.allclose(notas_n[:, :-1], notas_a, rtol=1e-5, atol=1e-4)
     assert torch.allclose(valor_n, valor_a, rtol=1e-5, atol=1e-4)
     assert torch.equal(notas_n[:, :-1].argmax(1), notas_a.argmax(1))
-    assert torch.all(notas_n[:, -1] == 5.0)
+    assert torch.allclose(notas_n[:, -1] - notas_n[:, -2], torch.full((5,), 5.0), atol=1e-3)
+
+
+# --- joga de verdade: a rede expandida começa jogando igual à antiga -------------------------
+
+
+def _gulosa(rede, fase, decidir_no_surgimento):
+    from monstervale_ia.agentes import jogar
+    from monstervale_ia.ambiente import AmbienteMonstervale
+    from monstervale_ia.ppo import escolher
+
+    rede.eval()
+    env = AmbienteMonstervale(fase, decidir_no_surgimento=decidir_no_surgimento)
+    return jogar(env, lambda e, rng: escolher(rede, e._observacao(), e.action_masks(), True, rng), 0)
+
+
+@pytest.mark.lento
+@pytest.mark.parametrize("fase", list(REDES_FASES))
+def test_rede_real_expandida_joga_a_fase_sem_chamar_no_meio(fase, tmp_path, capsys):
+    from monstervale_ia.ambiente import AmbienteMonstervale
+
+    caminho = REDES_FASES[fase]
+    if not caminho.exists():
+        pytest.skip(f"{caminho.name} não existe")
+    salvo = torch.load(caminho, map_location="cpu", weights_only=False)
+    f = deduzir_formato(salvo["rede"])
+    antiga = RedePolitica(**f)
+    antiga.load_state_dict(salvo["rede"])
+    ref = _gulosa(antiga, fase, False)
+
+    env = AmbienteMonstervale(fase, decidir_no_surgimento=True)
+    globais = env.observation_space["global"].shape[0]
+    novo = expandir_arquivo(caminho, tmp_path / "nova.pt", globais_novos=globais - f["tamanho_global"], acoes_globais=2)
+    nova = RedePolitica(**{**f, "tamanho_global": globais, "acoes_globais": 2})
+    nova.load_state_dict(novo["rede"])
+    r = _gulosa(nova, fase, True)
+    with capsys.disabled():
+        print(f"\n[{fase}] antiga: {ref['estado']} {ref['estrelas']}* vidas={ref['vidas']} | "
+              f"expandida: {r['estado']} {r['estrelas']}* vidas={r['vidas']} "
+              f"tempo={r.get('tempo')} chamadas_no_meio={r['chamadas_no_meio']}")
+    assert r["estado"] == "won" and r["estrelas"] == 3
+    assert r["vidas"] >= ref["vidas"]
+    assert r["chamadas_no_meio"] == 0

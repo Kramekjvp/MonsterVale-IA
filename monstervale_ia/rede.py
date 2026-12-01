@@ -99,14 +99,16 @@ _ENTRADA_GLOBAL = ("tronco.0.0.weight", "cabeca_chamar.0.weight", "cabeca_valor.
 _SAIDA_GLOBAL = ("cabeca_chamar.2.weight", "cabeca_chamar.2.bias")
 
 
-def expandir_pesos(estado_antigo: dict, rede_nova: RedePolitica, vies_esperar: float = 5.0) -> dict:
+def expandir_pesos(estado_antigo: dict, rede_nova: RedePolitica, margem_esperar: float = 5.0) -> dict:
     """state_dict para ``rede_nova`` que se comporta como a antiga nas entradas antigas.
 
     - formatos iguais: copia;
     - colunas dos globais novos (no fim da entrada): pesos zero, então os globais novos
       não mudam nada;
-    - saídas globais novas (``esperar``): pesos zero e viés ``vies_esperar``, para a rede
-      antiga, que já sabe jogar, começar escolhendo esperar quase sempre.
+    - saídas globais novas (``esperar``): CÓPIA da linha de ``chamar`` (pesos e viés da última
+      Linear de ``cabeca_chamar``) com o viés somado de ``margem_esperar``. Assim, em qualquer
+      estado, nota(esperar) = nota(chamar) + margem: a rede antiga, que já sabe jogar, começa
+      esperando no meio da onda mesmo quando a nota de chamar é alta.
     """
     novo = rede_nova.state_dict()
     if set(estado_antigo) != set(novo):
@@ -125,8 +127,9 @@ def expandir_pesos(estado_antigo: dict, rede_nova: RedePolitica, vies_esperar: f
             pad[:, : antigo.shape[1]] = antigo
         elif nome in _SAIDA_GLOBAL and antigo.shape[0] < alvo.shape[0] and antigo.shape[1:] == alvo.shape[1:]:
             pad[: antigo.shape[0]] = antigo
+            pad[antigo.shape[0] :] = antigo[-1]  # esperar = cópia da linha de chamar
             if nome.endswith("bias"):
-                pad[antigo.shape[0] :] = vies_esperar
+                pad[antigo.shape[0] :] += margem_esperar
         else:
             raise ValueError(f"{nome}: formato {tuple(antigo.shape)} não expande para {tuple(alvo.shape)}")
         saida[nome] = pad
