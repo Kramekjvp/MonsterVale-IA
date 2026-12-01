@@ -37,3 +37,15 @@ Os resultados estão em `resultados/c2/`. O vídeo e uma cópia da rede ficam no
 ## Próximo passo
 
 A **C3**, decisão por ouro, foi aprovada em 2026-12-01. Nas partidas humanas vencedoras, 107 melhorias foram feitas no meio da onda e só 28 entre ondas; a rede só decide com o campo limpo ou no fim do surgimento. Antes da C3, vale aplicar a receita "clonar a melhor partida humana válida e depois PPO" às Fases 2 a 5.
+
+## C3: decidir por ouro (implementação)
+
+- `AmbienteMonstervale(decidir_no_surgimento=True, decidir_por_ouro=True)`: durante a onda o ambiente também para
+  quando o ouro passa a pagar um colocar/melhorar que não pagava no último ponto de decisão (`max_pontos_ouro`=6 por
+  onda, `intervalo_min_ouro`=120 quadros). A checagem compara o ouro com o menor custo ainda não pago
+  (`_limiar_ouro`), sem refazer a máscara. Mesmas 1982 ações e globais da C2.
+- Demonstração: `imitacao.demonstracao_humana_c3` (e `demo_humana_c2.py --modo c3`) aplica cada registro humano quando o
+  instante relativo à própria onda já passou. Clonagem: `ferramentas/clonar_demo.py`.
+- O modo vem da flag `--decidir-por-ouro`, da config do `.pt` (`decidir_por_ouro`) ou do `ambiente.json` do treino.
+- Limite do critério: a parada só acontece quando a máscara CRESCE. Um registro humano de algo que já era pagável no
+  ponto anterior não ganha ponto de decisão no instante dele e só é aplicado no ponto seguinte.
