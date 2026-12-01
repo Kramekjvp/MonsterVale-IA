@@ -54,6 +54,8 @@ Jogo alvo: [Monstervale](https://github.com/Brenaki/Monstervale), um tower defen
 - Modo por eventos: quais eventos disparam decisões; canais de monstros no estado.
 - Etapa C, parte C1 (aprovada em 2026-11-30): recompensa de tempo no modo por construção (a rede aprende a matar mais cedo). Sucesso: gulosa ≤ 90% do tempo da M8 passando no portão; meta de 20 vidas nas 5 fases.
 - Etapa C, parte C2 (aprovada em 2026-11-30): decidir também no fim do surgimento (chamar a próxima onda com monstros em campo, como o humano da Fase 1 em 2,8 min). Os pesos das redes atuais são expandidos (entradas novas com peso zero, "esperar" começando muito provável), para começar jogando igual. Mesma recompensa e mesmo portão da C1.
-- Depois da C2: modo por eventos com canais de monstros (decisão 4), ação de prioridade e MCTS.
+- Resultado da C2 na F1 (2026-12-01): só −1,6% de tempo. Chamar cedo perde vidas com a defesa da rede; o ganho está em construir melhor. A partida humana de 2,8 min é de uma versão antiga do jogo (arqueiro a 50) e não se reproduz; a de 5,2 min (preços atuais, sem sobrepor ondas) repete em 4,0 min. Próximo experimento: imitação dessa partida no modo C2 com a recompensa de tempo.
+- Etapa C3, decisão por ouro (aprovada em 2026-12-01, revisa a decisão 4): pontos de decisão extras no meio da onda sempre que o ouro alcança o custo de alguma ação útil (colocar ou melhorar), com limite de pontos por onda. Motivo: nas partidas humanas vencedoras, 107 melhorias foram feitas no meio da onda contra 28 entre ondas; a rede só constrói com o campo limpo. Começa depois do experimento de imitação da C2.
+- Depois da C3: canais de monstros no estado, ação de prioridade e MCTS.
 - Etapa D: gerador de fases (caminhos, entradas, áreas construíveis, ondas) e o protocolo de teste com as 5 fases reais como conjunto nunca visto.
 - Experimentos: canais de cobertura × estado bruto; CPU × GPU.
