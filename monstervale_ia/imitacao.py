@@ -492,6 +492,85 @@ def demonstracao_humana_c2(fase: str, caminho: Path | str, semente: int = SEMENT
     )
 
 
+def demonstracao_humana_c3(
+    fase: str, caminho: Path | str, semente: int = SEMENTE_REPETICAO, respeitar_tempo: bool = True,
+    **opcoes_ambiente,
+) -> Demonstracao:
+    """Repete uma partida humana no modo C3 (``decidir_por_ouro``), com as ações no instante certo DA ONDA.
+
+    Como a C2, mas os registros do humano só entram quando o instante relativo ao início da própria onda
+    já passou: ``time - waves[w-1]["started_at"]`` <= (quadro atual - quadro em que a repetição chamou a
+    onda w) / 60. Registros com ``wave == 0`` valem desde o início (antes da 1ª chamada). Os vencidos são
+    aplicados, em ordem, só se a máscara permitir; os outros ficam pendentes para o próximo ponto de decisão
+    (fim do surgimento, parada por ouro ou campo limpo). Chamar ou esperar segue a regra da C2: fora do
+    meio da onda chama; no meio chama só se o humano sobrepôs ondas (``started_at`` da onda c <
+    ``cleared_at`` da c-1); senão espera. Grava todos os passos, inclusive chamar e esperar.
+    ``opcoes_ambiente`` (ex.: ``max_pontos_ouro``, ``intervalo_min_ouro``) vão para o ambiente.
+    Com ``respeitar_tempo=False`` (experimento) o instante é ignorado: aplica na 1ª oportunidade da máscara.
+    """
+    dados = json.loads(Path(caminho).read_text(encoding="utf-8"))
+    registros = [r for r in dados["actions"] if r["action"] in ACOES_DE_CONSTRUCAO]
+    ondas = dados.get("waves", [])
+    env = AmbienteMonstervale(fase, decidir_no_surgimento=True, decidir_por_ouro=True, **opcoes_ambiente)
+    env.reset(seed=semente)
+    grids, globais, mascaras, acoes, recompensas = [], [], [], [], []
+    feitas = chamadas = proximo = 0
+    pendentes: list[dict] = []
+    quadro_da_onda: list[int] = [0]  # quadro em que a repetição chamou cada onda; [0] vale para wave 0
+    meio_de_onda = terminou = False
+
+    def passo(acao: int) -> None:
+        nonlocal terminou, meio_de_onda
+        obs, mascara = env._observacao(), env.action_masks()
+        grids.append(obs["grid"]), globais.append(obs["global"]), mascaras.append(mascara), acoes.append(acao)
+        _, r, term, trunc, info = env.step(acao)
+        recompensas.append(r)
+        meio_de_onda = bool(info.get("meio_de_onda", False))
+        terminou = term or trunc
+
+    def vencido(registro: dict) -> bool:
+        onda = int(registro["wave"])
+        if onda == 0 or not respeitar_tempo:
+            return True
+        if onda > chamadas:
+            return False
+        relativo = float(registro["time"]) - float(ondas[onda - 1]["started_at"])
+        return relativo * 60.0 <= env.quadro - quadro_da_onda[onda] + 1e-6
+
+    while not terminou:
+        while proximo < len(registros) and int(registros[proximo]["wave"]) <= chamadas:
+            pendentes.append(registros[proximo])
+            proximo += 1
+        restantes = []
+        for registro in pendentes:
+            acao = _acao_humana(registro)
+            if not terminou and vencido(registro) and env.action_masks()[acao]:
+                passo(acao)
+                feitas += 1
+            else:
+                restantes.append(registro)
+        pendentes = restantes
+        if terminou:
+            break
+        sobrepos = 0 < chamadas < len(ondas) and ondas[chamadas]["started_at"] < ondas[chamadas - 1]["cleared_at"]
+        if env.action_masks()[ACAO_CHAMAR] and (sobrepos or not meio_de_onda):
+            quadro_da_onda.append(env.quadro)
+            passo(ACAO_CHAMAR)
+            chamadas += 1
+        else:
+            passo(ACAO_ESPERAR)
+
+    return Demonstracao(
+        arquivo=Path(caminho).name,
+        grid=np.stack(grids), globais=np.stack(globais), mascaras=np.stack(mascaras),
+        acoes=np.array(acoes, dtype=np.int64), recompensas=np.array(recompensas),
+        estado=env.sim.estado, estrelas=env.sim.estrelas() if env.sim.estado == "won" else 0,
+        vidas=env.sim.vidas, feitas=feitas, invalidas=len(pendentes) + len(registros) - proximo,
+        resultado_humano=dados.get("result", ""), estrelas_humano=int(dados.get("stars", 0)),
+        vidas_humano=int(dados.get("lives_final", 0)), quadros=env.quadro,
+    )
+
+
 # --- Destilação da política e do valor da rede antiga para a rede expandida (etapa C2) ------------------
 
 

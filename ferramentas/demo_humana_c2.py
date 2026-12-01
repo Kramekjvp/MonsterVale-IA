@@ -1,4 +1,4 @@
-"""Gera demonstrações de imitação a partir de partidas humanas, no modo "decidir no surgimento" (etapa C2).
+"""Gera demonstrações de imitação a partir de partidas humanas, no modo "decidir no surgimento" (C2) ou por ouro (C3, --modo c3).
 
 Repete cada partida humana no ambiente de 1982 ações (ver imitacao.demonstracao_humana_c2) e grava um
 arquivo de `imitacao.salvar_demos` que serve de `--demos` do treinar_fase.py.
@@ -13,7 +13,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from monstervale_ia.imitacao import demonstracao_humana_c2, salvar_demos
+from monstervale_ia.imitacao import demonstracao_humana_c2, demonstracao_humana_c3, salvar_demos
 
 
 def principal() -> None:
@@ -23,11 +23,14 @@ def principal() -> None:
     parser.add_argument("fase")
     parser.add_argument("arquivos", nargs="+", help="partidas humanas (.json do jogo)")
     parser.add_argument("--saida", required=True, help="arquivo .pt das demonstrações")
+    parser.add_argument("--modo", choices=["c2", "c3"], default="c2",
+                        help="c3: ações no instante relativo à própria onda (decidir_por_ouro)")
     args = parser.parse_args()
+    repetir = demonstracao_humana_c3 if args.modo == "c3" else demonstracao_humana_c2
 
     demos = []
     for arquivo in args.arquivos:
-        demo = demonstracao_humana_c2(args.fase, arquivo)
+        demo = repetir(args.fase, arquivo)
         demos.append(demo)
         print(f"{demo.arquivo}: estado {demo.estado}, {demo.estrelas}★, {demo.vidas} vidas, {demo.quadros / 3600:.2f} min,"
               f" {len(demo)} passos, feitas {demo.feitas}, pendentes {demo.invalidas}"
