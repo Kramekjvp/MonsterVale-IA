@@ -1,0 +1,39 @@
+# Etapa C: vencer sem perder vidas, o mais rápido possível
+
+**Resultado na Fase 1:** a rede passou de 7,36 min para **3,74 min**, com 3★ e 20 vidas. São −49% de tempo. A avaliação oficial usou 100 partidas sorteadas: 99% com 3★, 19,8 vidas e 3,75 min. A partida foi repetida no Godot e venceu com 20 vidas, sem nenhum clique falho.
+
+## O que tentamos, em ordem
+
+| Tentativa | Gulosa | O que aprendemos |
+|---|---|---|
+| C1: recompensa de tempo (−0,1 × tempo ÷ tempo da M8) e bônus de 0,25 sem perder vidas | 7,28 min | Partindo da rede antiga, o PPO só ajusta detalhes |
+| C2: decidir também no fim do surgimento (ação "esperar"), rede expandida e destilada | 7,31 min | A rede nunca chama cedo, porque a destilação deixou p(esperar) = 0,9998 |
+| C2 com alvo de esperar em 0,8, para forçar a exploração | 7,25 min | Chamar cedo ao acaso derruba as 3★ para 45%; o PPO aprende a nunca chamar cedo |
+| Imitação auxiliar da partida humana de 5,2 min (peso 0,3, só até a metade do treino) | 7,05 min | Ajuda pouco: a rede acerta 96% das ações da demonstração, mas joga do jeito dela |
+| **Clonar a partida humana e depois PPO** | **3,74 min** | Funcionou em 30 mil passos |
+
+## Por que chamar cedo não era o caminho
+
+Medimos chamando cedo uma onda de cada vez na partida gulosa da rede. Em 8 das 11 ondas a rede perdeu de 1 a 7 vidas, e cada chamada economizava só 15 a 30 s. A defesa da rede aguentava exatamente uma onda por vez.
+
+A partida humana de 5,2 min **não sobrepõe nenhuma onda**. Mesmo assim, repetida no ambiente, ela termina em 4,0 min: as ondas duram 15 a 25 s, contra cerca de 37 s na rede. O tempo vinha de **onde e como construir**, que define quanto cada onda leva para morrer. Chamar cedo não era o que importava.
+
+A partida humana de 2,8 min não serviu: foi jogada numa versão antiga do jogo, com o arqueiro a 50 de ouro (hoje custa 65), e perde quando repetida.
+
+## Por que a clonagem funcionou e a imitação auxiliar não
+
+O PPO só melhora **perto** da política atual: o recorte (`recorte` 0,2) e a entropia baixa limitam cada passo. A estratégia humana é uma construção completamente diferente, e nenhum ajuste pequeno leva da construção da rede à humana. Com a imitação como perda auxiliar, a rede acertava as ações nos estados da demonstração, mas nos estados dela, que são outros, continuava jogando como antes.
+
+A clonagem de comportamento põe a rede **dentro** da estratégia humana: ela joga a partida inteira como o humano, em 4,01 min com 18 vidas. A partir daí, o problema do PPO é pequeno: salvar as 2 vidas perdidas na onda 3, onde uma melhoria humana feita no meio da onda acontecia tarde na repetição. Com o bônus de partida perfeita e o portão de 20 vidas, ele achou o ajuste e ainda ganhou alguns segundos.
+
+## Como reproduzir (F1)
+
+1. `ferramentas/demo_humana_c2.py level_01 jogo/tests/fixtures/partidas/partida_2026-11-06_13-21-26_level_01.json --saida demo.pt`
+2. Clonar: `imitacao.treinar_imitacao(rede, demos, epocas=500, coef_valor=0.5, parar_em_acuracia=1.0)`, sobre uma rede C2 da F1. Desta vez foi um script avulso, que ainda vai virar ferramenta.
+3. `treinar_fase.py --fase level_01 --decidir-no-surgimento --partir-de <clonada> --passos 300000 --entropia 0.01 --peso-tempo 0.1 --tempo-referencia 441.9 --bonus-perfeita 0.25 --portao-tres-estrelas 0.95 --portao-vidas 20 --demos demo.pt --imitacao-coef 0.1 --imitacao-ate 0.3`
+
+Os resultados estão em `resultados/c2/`. O vídeo e uma cópia da rede ficam no D:, por causa do espaço.
+
+## Próximo passo
+
+A **C3**, decisão por ouro, foi aprovada em 2026-12-01. Nas partidas humanas vencedoras, 107 melhorias foram feitas no meio da onda e só 28 entre ondas; a rede só decide com o campo limpo ou no fim do surgimento. Antes da C3, vale aplicar a receita "clonar a melhor partida humana válida e depois PPO" às Fases 2 a 5.

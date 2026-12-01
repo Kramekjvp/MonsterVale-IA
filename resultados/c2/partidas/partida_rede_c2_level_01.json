@@ -1,0 +1,506 @@
+{
+  "level": "level_01",
+  "started_at": "2026-12-01T19:27:33",
+  "result": "won",
+  "duration": 224.56666666673752,
+  "lives_final": 20,
+  "gold_final": 121,
+  "stars": 3,
+  "actions": [
+    {
+      "time": 0.0,
+      "action": "place",
+      "unit": "archer",
+      "cell": [
+        6,
+        5
+      ],
+      "level": 1,
+      "gold_after": 55,
+      "wave": 0
+    },
+    {
+      "time": 0.0,
+      "action": "upgrade",
+      "unit": "archer",
+      "cell": [
+        6,
+        5
+      ],
+      "level": 2,
+      "gold_after": 15,
+      "wave": 0
+    },
+    {
+      "time": 40.74999999999897,
+      "action": "place",
+      "unit": "archer",
+      "cell": [
+        6,
+        6
+      ],
+      "level": 1,
+      "gold_after": 1,
+      "wave": 2
+    },
+    {
+      "time": 78.89999999999681,
+      "action": "upgrade",
+      "unit": "archer",
+      "cell": [
+        6,
+        6
+      ],
+      "level": 2,
+      "gold_after": 30,
+      "wave": 4
+    },
+    {
+      "time": 97.7166666666624,
+      "action": "place",
+      "unit": "archer",
+      "cell": [
+        6,
+        4
+      ],
+      "level": 1,
+      "gold_after": 4,
+      "wave": 5
+    },
+    {
+      "time": 107.74999999999517,
+      "action": "upgrade",
+      "unit": "archer",
+      "cell": [
+        6,
+        4
+      ],
+      "level": 2,
+      "gold_after": 6,
+      "wave": 6
+    },
+    {
+      "time": 141.71666666667159,
+      "action": "upgrade",
+      "unit": "archer",
+      "cell": [
+        6,
+        5
+      ],
+      "level": 3,
+      "gold_after": 15,
+      "wave": 8
+    },
+    {
+      "time": 165.18333333335693,
+      "action": "upgrade",
+      "unit": "archer",
+      "cell": [
+        6,
+        6
+      ],
+      "level": 3,
+      "gold_after": 51,
+      "wave": 9
+    },
+    {
+      "time": 181.88333333337022,
+      "action": "upgrade",
+      "unit": "archer",
+      "cell": [
+        6,
+        4
+      ],
+      "level": 3,
+      "gold_after": 59,
+      "wave": 10
+    },
+    {
+      "time": 201.30000000005234,
+      "action": "place",
+      "unit": "warrior",
+      "cell": [
+        5,
+        8
+      ],
+      "level": 1,
+      "gold_after": 98,
+      "wave": 11
+    },
+    {
+      "time": 201.30000000005234,
+      "action": "upgrade",
+      "unit": "warrior",
+      "cell": [
+        5,
+        8
+      ],
+      "level": 2,
+      "gold_after": 68,
+      "wave": 11
+    },
+    {
+      "time": 201.30000000005234,
+      "action": "upgrade",
+      "unit": "warrior",
+      "cell": [
+        5,
+        8
+      ],
+      "level": 3,
+      "gold_after": 8,
+      "wave": 11
+    }
+  ],
+  "waves": [
+    {
+      "number": 1,
+      "started_at": 0.0,
+      "cleared_at": 17.833333333333602,
+      "called_early": true,
+      "early_bonus": 4,
+      "gold_start": 19,
+      "gold_end": 39,
+      "lives_start": 20,
+      "lives_end": 20,
+      "defenders": {
+        "archer 2": 1
+      },
+      "spawned": {
+        "goblin": 5
+      },
+      "killed": {
+        "goblin": 5
+      },
+      "escaped": {},
+      "damage": {
+        "archer": 120
+      },
+      "kill_gold": 10,
+      "bonus": 10,
+      "units_down": 0
+    },
+    {
+      "number": 2,
+      "started_at": 17.833333333333602,
+      "cleared_at": 40.766666666665635,
+      "called_early": true,
+      "early_bonus": 3,
+      "gold_start": 42,
+      "gold_end": 66,
+      "lives_start": 20,
+      "lives_end": 20,
+      "defenders": {
+        "archer 2": 1
+      },
+      "spawned": {
+        "goblin": 7
+      },
+      "killed": {
+        "goblin": 7
+      },
+      "escaped": {},
+      "damage": {
+        "archer": 168
+      },
+      "kill_gold": 14,
+      "bonus": 10,
+      "units_down": 0
+    },
+    {
+      "number": 3,
+      "started_at": 40.766666666665635,
+      "cleared_at": 56.33333333333142,
+      "called_early": true,
+      "early_bonus": 3,
+      "gold_start": 4,
+      "gold_end": 32,
+      "lives_start": 20,
+      "lives_end": 20,
+      "defenders": {
+        "archer 2": 1,
+        "archer 1": 1
+      },
+      "spawned": {
+        "goblin": 6,
+        "goblin_fast": 2
+      },
+      "killed": {
+        "goblin": 6,
+        "goblin_fast": 2
+      },
+      "escaped": {},
+      "damage": {
+        "archer": 143
+      },
+      "kill_gold": 18,
+      "bonus": 10,
+      "units_down": 0
+    },
+    {
+      "number": 4,
+      "started_at": 56.33333333333142,
+      "cleared_at": 78.91666666666347,
+      "called_early": true,
+      "early_bonus": 3,
+      "gold_start": 35,
+      "gold_end": 70,
+      "lives_start": 20,
+      "lives_end": 20,
+      "defenders": {
+        "archer 2": 1,
+        "archer 1": 1
+      },
+      "spawned": {
+        "goblin": 10
+      },
+      "killed": {
+        "goblin": 10
+      },
+      "escaped": {},
+      "damage": {
+        "archer": 210
+      },
+      "kill_gold": 20,
+      "bonus": 15,
+      "units_down": 1
+    },
+    {
+      "number": 5,
+      "started_at": 78.91666666666347,
+      "cleared_at": 97.73333333332907,
+      "called_early": true,
+      "early_bonus": 3,
+      "gold_start": 33,
+      "gold_end": 69,
+      "lives_start": 20,
+      "lives_end": 20,
+      "defenders": {
+        "archer 2": 2
+      },
+      "spawned": {
+        "goblin": 8,
+        "goblin_shield": 1
+      },
+      "killed": {
+        "goblin": 8,
+        "goblin_shield": 1
+      },
+      "escaped": {},
+      "damage": {
+        "archer": 232
+      },
+      "kill_gold": 21,
+      "bonus": 15,
+      "units_down": 0
+    },
+    {
+      "number": 6,
+      "started_at": 97.73333333332907,
+      "cleared_at": 107.76666666666183,
+      "called_early": true,
+      "early_bonus": 3,
+      "gold_start": 7,
+      "gold_end": 46,
+      "lives_start": 20,
+      "lives_end": 20,
+      "defenders": {
+        "archer 2": 2,
+        "archer 1": 1
+      },
+      "spawned": {
+        "goblin_fast": 8
+      },
+      "killed": {
+        "goblin_fast": 8
+      },
+      "escaped": {},
+      "damage": {
+        "archer": 128
+      },
+      "kill_gold": 24,
+      "bonus": 15,
+      "units_down": 0
+    },
+    {
+      "number": 7,
+      "started_at": 107.76666666666183,
+      "cleared_at": 132.43333333333086,
+      "called_early": true,
+      "early_bonus": 4,
+      "gold_start": 10,
+      "gold_end": 64,
+      "lives_start": 20,
+      "lives_end": 20,
+      "defenders": {
+        "archer 2": 3
+      },
+      "spawned": {
+        "goblin": 12,
+        "goblin_shield": 2
+      },
+      "killed": {
+        "goblin": 12,
+        "goblin_shield": 2
+      },
+      "escaped": {},
+      "damage": {
+        "archer": 368
+      },
+      "kill_gold": 34,
+      "bonus": 20,
+      "units_down": 1
+    },
+    {
+      "number": 8,
+      "started_at": 132.43333333333086,
+      "cleared_at": 147.23333333334264,
+      "called_early": true,
+      "early_bonus": 3,
+      "gold_start": 67,
+      "gold_end": 57,
+      "lives_start": 20,
+      "lives_end": 20,
+      "defenders": {
+        "archer 2": 3
+      },
+      "spawned": {
+        "goblin_fast": 8,
+        "goblin": 8
+      },
+      "killed": {
+        "goblin_fast": 8,
+        "goblin": 8
+      },
+      "escaped": {},
+      "damage": {
+        "archer": 297
+      },
+      "kill_gold": 40,
+      "bonus": 20,
+      "units_down": 0
+    },
+    {
+      "number": 9,
+      "started_at": 147.23333333334264,
+      "cleared_at": 165.2000000000236,
+      "called_early": true,
+      "early_bonus": 4,
+      "gold_start": 61,
+      "gold_end": 121,
+      "lives_start": 20,
+      "lives_end": 20,
+      "defenders": {
+        "archer 3": 1,
+        "archer 2": 2
+      },
+      "spawned": {
+        "goblin": 10,
+        "goblin_shield": 4
+      },
+      "killed": {
+        "goblin": 10,
+        "goblin_shield": 4
+      },
+      "escaped": {},
+      "damage": {
+        "archer": 367
+      },
+      "kill_gold": 40,
+      "bonus": 20,
+      "units_down": 0
+    },
+    {
+      "number": 10,
+      "started_at": 165.2000000000236,
+      "cleared_at": 181.9000000000369,
+      "called_early": true,
+      "early_bonus": 3,
+      "gold_start": 54,
+      "gold_end": 129,
+      "lives_start": 20,
+      "lives_end": 20,
+      "defenders": {
+        "archer 3": 2,
+        "archer 2": 1
+      },
+      "spawned": {
+        "goblin": 16,
+        "goblin_fast": 6
+      },
+      "killed": {
+        "goblin": 16,
+        "goblin_fast": 6
+      },
+      "escaped": {},
+      "damage": {
+        "archer": 484
+      },
+      "kill_gold": 50,
+      "bonus": 25,
+      "units_down": 0
+    },
+    {
+      "number": 11,
+      "started_at": 181.9000000000369,
+      "cleared_at": 201.31666666671902,
+      "called_early": true,
+      "early_bonus": 4,
+      "gold_start": 63,
+      "gold_end": 148,
+      "lives_start": 20,
+      "lives_end": 20,
+      "defenders": {
+        "archer 3": 3
+      },
+      "spawned": {
+        "goblin_fast": 10,
+        "goblin_shield": 6
+      },
+      "killed": {
+        "goblin_fast": 10,
+        "goblin_shield": 6
+      },
+      "escaped": {},
+      "damage": {
+        "archer": 472
+      },
+      "kill_gold": 60,
+      "bonus": 25,
+      "units_down": 0
+    },
+    {
+      "number": 12,
+      "started_at": 201.31666666671902,
+      "cleared_at": 224.56666666673752,
+      "called_early": true,
+      "early_bonus": 3,
+      "gold_start": 11,
+      "gold_end": 121,
+      "lives_start": 20,
+      "lives_end": 20,
+      "defenders": {
+        "archer 3": 3,
+        "warrior 3": 1
+      },
+      "spawned": {
+        "goblin": 20,
+        "goblin_shield": 8,
+        "goblin_fast": 10
+      },
+      "killed": {
+        "goblin": 20,
+        "goblin_shield": 8,
+        "goblin_fast": 10
+      },
+      "escaped": {},
+      "damage": {
+        "archer": 836,
+        "warrior": 160
+      },
+      "kill_gold": 110,
+      "bonus": 0,
+      "units_down": 0
+    }
+  ]
+}
