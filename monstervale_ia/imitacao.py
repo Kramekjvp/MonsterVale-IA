@@ -379,6 +379,57 @@ def demonstracao_da_rede(rede, fase: str, arquivo: str = "") -> Demonstracao:
     )
 
 
+def demonstracao_com_esperar(rede_antiga, fase: str, arquivo: str = "") -> Demonstracao:
+    """Demonstração no modo "decidir no surgimento" que repete a partida gulosa da rede ANTIGA.
+
+    Joga a gulosa da rede antiga no modo antigo (``rede_antiga.acoes_globais == 1``), guarda as ações
+    e as repete em ``AmbienteMonstervale(fase, decidir_no_surgimento=True)``, inserindo ``ACAO_ESPERAR``
+    sempre que o ambiente estiver parado no meio da onda antes da próxima ação registrada. Grava
+    observação, máscara, ação e recompensa do modo novo e confere que estado, vidas e quadros finais são
+    IGUAIS aos da partida antiga: assim a rede expandida pode aprender a jogar igual à antiga.
+    """
+    antiga = demonstracao_da_rede(rede_antiga, fase, arquivo=arquivo)
+    env = AmbienteMonstervale(fase, decidir_no_surgimento=True)
+    env.reset(seed=SEMENTE_REPETICAO)
+    grids, globais, mascaras, acoes, recompensas = [], [], [], [], []
+    meio_de_onda, terminou = False, False
+
+    def passo(acao: int) -> None:
+        nonlocal meio_de_onda, terminou
+        obs, mascara = env._observacao(), env.action_masks()
+        if not mascara[acao]:
+            raise AssertionError(f"ação {acao} proibida pela máscara do modo novo (meio_de_onda={meio_de_onda})")
+        grids.append(obs["grid"]), globais.append(obs["global"]), mascaras.append(mascara), acoes.append(acao)
+        _, r, term, trunc, info = env.step(acao)
+        recompensas.append(r)
+        meio_de_onda = bool(info.get("meio_de_onda", False))
+        terminou = term or trunc
+
+    for acao in antiga.acoes:
+        while meio_de_onda and not terminou:
+            passo(ACAO_ESPERAR)
+        if terminou:
+            break
+        passo(int(acao))
+    while not terminou:  # sobrou onda para acabar depois da última ação registrada
+        passo(ACAO_ESPERAR)
+    estrelas = env.sim.estrelas() if env.sim.estado == "won" else 0
+    if (env.sim.estado, env.sim.vidas, env.quadro) != (antiga.estado, antiga.vidas, antiga.quadros):
+        raise AssertionError(
+            f"a repetição no modo novo divergiu: {(env.sim.estado, env.sim.vidas, env.quadro)} "
+            f"≠ {(antiga.estado, antiga.vidas, antiga.quadros)} (estado, vidas, quadros)"
+        )
+    return Demonstracao(
+        arquivo=arquivo,
+        grid=np.stack(grids), globais=np.stack(globais), mascaras=np.stack(mascaras),
+        acoes=np.array(acoes, dtype=np.int64), recompensas=np.array(recompensas),
+        estado=env.sim.estado, estrelas=estrelas, vidas=env.sim.vidas,
+        feitas=sum(1 for a in acoes if a not in (ACAO_CHAMAR, ACAO_ESPERAR)), invalidas=0,
+        resultado_humano=antiga.estado, estrelas_humano=antiga.estrelas, vidas_humano=antiga.vidas,
+        quadros=env.quadro,
+    )
+
+
 def jogar_gulosa(rede, fase: str) -> dict:
     """Uma partida gulosa (determinística) da rede: resultado e ações por tipo."""
     rede.eval()

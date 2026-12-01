@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 from monstervale_ia.agente_rede import carregar_rede
-from monstervale_ia.imitacao import demonstracao_da_rede, salvar_demos
+from monstervale_ia.imitacao import demonstracao_com_esperar, demonstracao_da_rede, salvar_demos
 
 
 def principal() -> None:
@@ -24,14 +24,19 @@ def principal() -> None:
     parser.add_argument("rede", help="rede.pt/melhor_rede.pt")
     parser.add_argument("--fase", required=True)
     parser.add_argument("--saida", required=True, help="arquivo .pt das demonstrações")
+    parser.add_argument("--com-esperar", action="store_true",
+                        help="rede antiga (modo antigo): grava a partida dela no modo decidir-no-surgimento, com ESPERAR no meio da onda")
     args = parser.parse_args()
 
     rede = carregar_rede(args.rede, args.fase)  # o modo (C2 ou antigo) vem da própria rede
-    demo = demonstracao_da_rede(rede, args.fase, arquivo=args.rede)
+    if args.com_esperar:
+        demo = demonstracao_com_esperar(rede, args.fase, arquivo=args.rede)
+    else:
+        demo = demonstracao_da_rede(rede, args.fase, arquivo=args.rede)
     saida = Path(args.saida)
     saida.parent.mkdir(parents=True, exist_ok=True)
     salvar_demos([demo], saida)
-    print(f"modo {'decidir no surgimento' if rede.acoes_globais == 2 else 'antigo'}: estado {demo.estado}, {demo.estrelas}★, {demo.vidas} vidas, {demo.quadros / 3600:.2f} min,"
+    print(f"modo {'decidir no surgimento' if rede.acoes_globais == 2 or args.com_esperar else 'antigo'}: estado {demo.estado}, {demo.estrelas}★, {demo.vidas} vidas, {demo.quadros / 3600:.2f} min,"
           f" {len(demo)} passos → {saida}")
 
 

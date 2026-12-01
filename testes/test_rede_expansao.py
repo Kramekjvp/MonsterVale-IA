@@ -246,6 +246,65 @@ def test_rede_real_expandida_joga_a_fase_sem_chamar_no_meio(fase, tmp_path, caps
         print(f"\n[{fase}] antiga: {ref['estado']} {ref['estrelas']}* vidas={ref['vidas']} | "
               f"expandida: {r['estado']} {r['estrelas']}* vidas={r['vidas']} "
               f"tempo={r.get('tempo')} chamadas_no_meio={r['chamadas_no_meio']}")
-    assert r["estado"] == "won" and r["estrelas"] == 3
-    assert r["vidas"] >= ref["vidas"]
+    # estrelas e vidas são só informação (a cabeça espacial ainda pode construir no meio da onda);
+    # "joga igual" vem da imitação (testes abaixo).
+    assert r["estado"] == "won"
+    assert r["chamadas_no_meio"] == 0
+
+
+# --- imitação da rede antiga com ESPERAR no meio da onda -------------------------------------
+
+
+def _rede_pequena_do_ambiente(fase, semente=0):
+    """Rede pequena e aleatória (modo antigo) com o formato do ambiente da fase."""
+    from monstervale_ia.ambiente import TIPOS_POR_CELULA, AmbienteMonstervale
+    from monstervale_ia.ppo import criar_rede
+
+    torch.manual_seed(semente)
+    return criar_rede(AmbienteMonstervale(fase), TIPOS_POR_CELULA, largura=8, camadas=2, oculta=8)
+
+
+def test_demonstracao_com_esperar_repete_a_partida_antiga():
+    from monstervale_ia.ambiente import ACAO_ESPERAR
+    from monstervale_ia.imitacao import demonstracao_com_esperar, demonstracao_da_rede
+
+    antiga = _rede_pequena_do_ambiente("level_01")
+    ref = demonstracao_da_rede(antiga, "level_01")
+    demo = demonstracao_com_esperar(antiga, "level_01")  # confere estado, vidas e quadros por dentro
+    assert (demo.estado, demo.vidas, demo.quadros) == (ref.estado, ref.vidas, ref.quadros)
+    assert len(demo) > len(ref)  # os ESPERAR do meio da onda
+    assert int((demo.acoes == ACAO_ESPERAR).sum()) == len(demo) - len(ref)
+    sem_esperar = demo.acoes[demo.acoes != ACAO_ESPERAR]
+    assert np.array_equal(sem_esperar, ref.acoes)
+    assert demo.globais.shape[1] > ref.globais.shape[1]  # observação do modo novo
+
+
+@pytest.mark.lento
+@pytest.mark.parametrize("fase", ["level_02", "level_05"])
+def test_expandir_imitando_joga_igual_a_antiga(fase, tmp_path, capsys):
+    from monstervale_ia.ambiente import AmbienteMonstervale
+    from monstervale_ia.imitacao import jogar_gulosa
+
+    caminho = REDES_FASES[fase]
+    if not caminho.exists():
+        pytest.skip(f"{caminho.name} não existe")
+    salvo = torch.load(caminho, map_location="cpu", weights_only=False)
+    f = deduzir_formato(salvo["rede"])
+    antiga = RedePolitica(**f)
+    antiga.load_state_dict(salvo["rede"])
+    ref = jogar_gulosa(antiga, fase)
+
+    globais = AmbienteMonstervale(fase, decidir_no_surgimento=True).observation_space["global"].shape[0]
+    novo = expandir_arquivo(
+        caminho, tmp_path / "nova.pt", globais_novos=globais - f["tamanho_global"], acoes_globais=2, imitar_fase=fase,
+    )
+    nova = RedePolitica(**{**f, "tamanho_global": globais, "acoes_globais": 2})
+    nova.load_state_dict(novo["rede"])
+    r = _gulosa(nova, fase, True)
+    with capsys.disabled():
+        print(f"\n[{fase}] imitada: antiga {ref['estado']} {ref['estrelas']}* vidas={ref['vidas']} | "
+              f"expandida {r['estado']} {r['estrelas']}* vidas={r['vidas']} min={r['quadro'] / 3600:.2f} "
+              f"chamadas_no_meio={r['chamadas_no_meio']} acerto={novo['config']['imitada_em']['acuracia']:.4f}")
+    assert r["estado"] == "won"
+    assert (r["estrelas"], r["vidas"]) == (ref["estrelas"], ref["vidas"])
     assert r["chamadas_no_meio"] == 0
