@@ -26,11 +26,12 @@ def principal() -> None:
     parser.add_argument("--saida", required=True, help="arquivo .pt das demonstrações")
     args = parser.parse_args()
 
-    demo = demonstracao_da_rede(carregar_rede(args.rede, args.fase), args.fase, arquivo=args.rede)
+    rede = carregar_rede(args.rede, args.fase)  # o modo (C2 ou antigo) vem da própria rede
+    demo = demonstracao_da_rede(rede, args.fase, arquivo=args.rede)
     saida = Path(args.saida)
     saida.parent.mkdir(parents=True, exist_ok=True)
     salvar_demos([demo], saida)
-    print(f"estado {demo.estado}, {demo.estrelas}★, {demo.vidas} vidas, {demo.quadros / 3600:.2f} min,"
+    print(f"modo {'decidir no surgimento' if rede.acoes_globais == 2 else 'antigo'}: estado {demo.estado}, {demo.estrelas}★, {demo.vidas} vidas, {demo.quadros / 3600:.2f} min,"
           f" {len(demo)} passos → {saida}")
 
 

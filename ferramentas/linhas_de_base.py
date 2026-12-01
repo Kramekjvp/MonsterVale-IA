@@ -69,7 +69,7 @@ def tabela() -> str:
                 f"| **melhor humano** | 1 | 100% | {'100%' if humano['estrelas'] == 3 else '0%'} | "
                 f"{'100%' if humano['vidas'] >= 20 else '0%'} | {humano['estrelas']} | {humano['vidas']} | todas | "
                 f"{-(20 - humano['vidas']) / 20 + 1 + 0.5 * humano['estrelas']:+.2f} | {humano['minutos']:.1f} | "
-                f"{humano['ouro_final']} |"
+                f"{humano['ouro_final']} | — |"
             )
     return "\n".join(partes) + "\n"
 

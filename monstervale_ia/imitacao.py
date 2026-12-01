@@ -27,6 +27,7 @@ import torch
 from monstervale_ia.agentes import jogar
 from monstervale_ia.ambiente import (
     ACAO_CHAMAR,
+    ACAO_ESPERAR,
     CELULAS,
     CLASSES,
     TIPO_DISPENSAR,
@@ -354,7 +355,7 @@ def demonstracao_da_rede(rede, fase: str, arquivo: str = "") -> Demonstracao:
     ``estrelas_humano`` repetem os da própria partida.
     """
     rede.eval()
-    env = AmbienteMonstervale(fase)
+    env = AmbienteMonstervale(fase, decidir_no_surgimento=rede.acoes_globais == 2)  # modo da rede (C2)
     env.reset(seed=SEMENTE_REPETICAO)
     rng = np.random.default_rng(SEMENTE_REPETICAO)
     grids, globais, mascaras, acoes, recompensas = [], [], [], [], []
@@ -372,7 +373,7 @@ def demonstracao_da_rede(rede, fase: str, arquivo: str = "") -> Demonstracao:
         grid=np.stack(grids), globais=np.stack(globais), mascaras=np.stack(mascaras),
         acoes=np.array(acoes, dtype=np.int64), recompensas=np.array(recompensas),
         estado=env.sim.estado, estrelas=estrelas, vidas=env.sim.vidas,
-        feitas=sum(1 for a in acoes if a != ACAO_CHAMAR), invalidas=0,
+        feitas=sum(1 for a in acoes if a not in (ACAO_CHAMAR, ACAO_ESPERAR)), invalidas=0,
         resultado_humano=env.sim.estado, estrelas_humano=estrelas, vidas_humano=env.sim.vidas,
         quadros=env.quadro,
     )
@@ -381,7 +382,7 @@ def demonstracao_da_rede(rede, fase: str, arquivo: str = "") -> Demonstracao:
 def jogar_gulosa(rede, fase: str) -> dict:
     """Uma partida gulosa (determinística) da rede: resultado e ações por tipo."""
     rede.eval()
-    env = AmbienteMonstervale(fase)
+    env = AmbienteMonstervale(fase, decidir_no_surgimento=rede.acoes_globais == 2)  # modo da rede (C2)
 
     def agir(e: AmbienteMonstervale, rng: np.random.Generator) -> int:
         return escolher(rede, e._observacao(), e.action_masks(), True, rng)
@@ -391,6 +392,8 @@ def jogar_gulosa(rede, fase: str) -> dict:
     for _, acao in env.historico:
         if acao == ACAO_CHAMAR:
             contagem["chamar_onda"] += 1
+        elif acao == ACAO_ESPERAR:
+            continue
         elif acao // CELULAS == TIPO_MELHORAR:
             contagem["melhorar"] += 1
         elif acao // CELULAS == TIPO_DISPENSAR:

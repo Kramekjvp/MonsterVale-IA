@@ -49,8 +49,10 @@ def perturbar_fase(fase: dict, semente: int, tempo: float = 0.10, monstros: int 
     return nova
 
 
-def ambiente(fase: str, perturbacao: int | None = None, gravar: bool = False) -> AmbienteMonstervale:
-    env = AmbienteMonstervale(fase, gravar=gravar)
+def ambiente(
+    fase: str, perturbacao: int | None = None, gravar: bool = False, decidir_no_surgimento: bool = False,
+) -> AmbienteMonstervale:
+    env = AmbienteMonstervale(fase, gravar=gravar, decidir_no_surgimento=decidir_no_surgimento)
     if perturbacao is not None:
         env._dados_fase = perturbar_fase(carregar_fase(fase), perturbacao)
     return env
@@ -78,6 +80,7 @@ class Resultado:
     ouro_medio: float | None = None  # ouro que sobrou no fim (None: JSON antigo, sem o campo)
     perfeitas: float | None = None  # fração das partidas vencidas com as vidas iniciais intactas
     minutos_desvio: float | None = None  # desvio-padrão dos minutos
+    chamadas_no_meio: float | None = None  # média, por partida, de chamadas feitas no meio da onda (C2)
 
     def linha(self) -> str:
         return (
@@ -85,20 +88,20 @@ class Resultado:
             f"{_fmt(self.perfeitas, '.0%')} | {self.estrelas_media:.2f} | {self.vidas_media:.1f} | {self.onda_media:.1f} | "
             f"{self.retorno_medio:+.2f} | {self.minutos_medio:.1f}"
             f"{'' if self.minutos_desvio is None else f' ± {self.minutos_desvio:.1f}'} | "
-            f"{_fmt(self.ouro_medio, '.0f')} |"
+            f"{_fmt(self.ouro_medio, '.0f')} | {_fmt(self.chamadas_no_meio, '.1f')} |"
         )
 
 
 CABECALHO = (
     "| Agente | Partidas | Vitórias | 3★ | Sem perder vidas | Estrelas (média) | Vidas | Onda | Retorno "
-    "| Minutos (dp) | Ouro sobrando |\n"
-    "|---|---|---|---|---|---|---|---|---|---|---|"
+    "| Minutos (dp) | Ouro sobrando | Chamadas no meio da onda |\n"
+    "|---|---|---|---|---|---|---|---|---|---|---|---|"
 )
 
 
 def _uma(args) -> dict:
-    fase, fabrica, semente, perturbacao = args
-    return jogar(ambiente(fase, perturbacao), fabrica(), semente)
+    fase, fabrica, semente, perturbacao, decidir = args
+    return jogar(ambiente(fase, perturbacao, decidir_no_surgimento=decidir), fabrica(), semente)
 
 
 def avaliar(
@@ -108,14 +111,15 @@ def avaliar(
     sementes: list[int],
     perturbacoes: list[int | None] | None = None,
     processos: int = 1,
+    decidir_no_surgimento: bool = False,
 ) -> Resultado:
     """Joga uma partida por (semente, perturbação) e resume.
 
     `fabrica` cria um agente novo por partida (agentes podem guardar estado).
-    Sem `perturbacoes`, usa o jogo original.
+    Sem `perturbacoes`, usa o jogo original. Com `decidir_no_surgimento`, o ambiente é o da etapa C2.
     """
     perturbacoes = perturbacoes or [None]
-    tarefas = [(fase, fabrica, s, p) for p in perturbacoes for s in sementes]
+    tarefas = [(fase, fabrica, s, p, decidir_no_surgimento) for p in perturbacoes for s in sementes]
     if processos > 1:
         with ProcessPoolExecutor(processos) as pool:
             resumos = list(pool.map(_uma, tarefas))
@@ -144,6 +148,10 @@ def resumir(fase: str, nome: str, resumos: list[dict]) -> Resultado:
         ouro_medio=float(np.mean([r["ouro"] for r in resumos])),
         perfeitas=sum(r["estado"] == "won" and r["vidas"] >= vidas_iniciais for r in resumos) / n,
         minutos_desvio=float(np.std(minutos)),
+        chamadas_no_meio=(
+            float(np.mean([r["chamadas_no_meio"] for r in resumos]))
+            if all("chamadas_no_meio" in r for r in resumos) else None
+        ),
     )
 
 

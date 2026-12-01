@@ -205,9 +205,9 @@ def test_json_antigo_sem_campos_novos_mostra_traco():
     }
     linha = Resultado(**antigo).linha()
     assert linha.count("|") == CABECALHO.splitlines()[0].count("|")
-    assert linha.count("—") == 2 and "±" not in linha  # sem perfeitas e sem ouro; sem desvio
+    assert linha.count("—") == 3 and "±" not in linha  # sem perfeitas, ouro e chamadas no meio; sem desvio
     novo = resumir("level_01", "x", [_resumo(ouro=0)]).linha()
-    assert "—" not in novo and "± 0.0" in novo  # zero verdadeiro continua aparecendo
+    assert novo.count("—") == 1 and "± 0.0" in novo  # só as chamadas no meio (nenhuma, sem o campo)  # zero verdadeiro continua aparecendo
 
 
 def test_tabela_das_linhas_de_base_alinha_a_linha_do_humano():

@@ -27,10 +27,23 @@ PERTURBACOES = list(range(10))
 MINIMO_TRES_ESTRELAS = 0.80
 
 
+def modo_da_rede(caminho_ou_estado: str | Path | dict) -> bool:
+    """True se a rede é do modo C2 (decidir no surgimento): a última Linear de ``cabeca_chamar`` tem 2 saídas.
+
+    Aceita o caminho do arquivo do treino, o dicionário desse arquivo (``{"rede": ...}``) ou o state_dict.
+    """
+    dados = caminho_ou_estado
+    if isinstance(dados, (str, Path)):
+        dados = torch.load(dados, map_location="cpu", weights_only=False)
+    estado = dados["rede"] if "rede" in dados else dados
+    return int(estado["cabeca_chamar.2.weight"].shape[0]) == 2
+
+
 def carregar_rede(caminho: str | Path, fase: str) -> RedePolitica:
     """Recria a rede a partir do arquivo salvo no treino (CPU, modo de avaliação)."""
     dados = torch.load(caminho, map_location="cpu", weights_only=False)
-    rede = criar_rede(AmbienteMonstervale(fase), TIPOS_POR_CELULA, **dados["config"].get("rede", {}))
+    env = AmbienteMonstervale(fase, decidir_no_surgimento=modo_da_rede(dados))
+    rede = criar_rede(env, TIPOS_POR_CELULA, **dados["config"].get("rede", {}))
     rede.load_state_dict(dados["rede"])
     return rede.eval()
 
@@ -69,10 +82,11 @@ def criterio_dominada(
     caminho: str | Path, fase: str, processos: int = 1, sementes: list[int] | None = None
 ) -> tuple[Resultado, Resultado, Veredito]:
     """Devolve (gulosa, sorteada, veredito). A gulosa joga a semente 0 (é determinística)."""
-    gulosa = avaliar(fase, "rede gulosa", fabrica_agente(caminho, fase, True), [0])
+    modo = modo_da_rede(caminho)
+    gulosa = avaliar(fase, "rede gulosa", fabrica_agente(caminho, fase, True), [0], decidir_no_surgimento=modo)
     sorteada = avaliar(
         fase, "rede sorteada", fabrica_agente(caminho, fase, False),
-        SEMENTES_SORTEADA if sementes is None else sementes, processos=processos,
+        SEMENTES_SORTEADA if sementes is None else sementes, processos=processos, decidir_no_surgimento=modo,
     )
     gulosa_ok = gulosa.tres_estrelas == 1.0
     veredito = Veredito(gulosa_ok and sorteada.tres_estrelas >= MINIMO_TRES_ESTRELAS, gulosa_ok, sorteada.tres_estrelas)
@@ -83,6 +97,7 @@ def robustez_gulosa(caminho: str | Path, fase: str, processos: int = 1, perturba
     return avaliar(
         fase, "rede gulosa, perturbada", fabrica_agente(caminho, fase, True), [0],
         PERTURBACOES if perturbacoes is None else perturbacoes, processos=processos,
+        decidir_no_surgimento=modo_da_rede(caminho),
     )
 
 
@@ -96,8 +111,12 @@ def comparar_com_humano(gulosa: Resultado, fase: str) -> dict | None:
     }
 
 
-def exportar_partida_gulosa(caminho: str | Path, fase: str, destino: Path) -> Path:
-    """Joga a gulosa gravando e salva a partida no formato do jogo (para o M7 assistir no Godot)."""
-    env = ambiente(fase, gravar=True)
-    jogar(env, criar_agente(str(caminho), fase, True), 0)
+def exportar_partida_gulosa(caminho: str | Path, fase: str, destino: Path, agente: Agente | None = None) -> Path:
+    """Joga a gulosa gravando e salva a partida no formato do jogo (para o M7 assistir no Godot).
+
+    No modo C2 as chamadas do meio da onda saem com o tempo real da simulação (as ondas se sobrepõem).
+    ``agente`` (só para testes) troca a rede por uma política fabricada, no modo da rede.
+    """
+    env = ambiente(fase, gravar=True, decidir_no_surgimento=modo_da_rede(caminho))
+    jogar(env, agente or criar_agente(str(caminho), fase, True), 0)
     return env.salvar_relatorio(destino)

@@ -19,7 +19,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from monstervale_ia.agente_rede import (
-    comparar_com_humano, criterio_dominada, exportar_partida_gulosa, robustez_gulosa,
+    comparar_com_humano, criterio_dominada, exportar_partida_gulosa, modo_da_rede, robustez_gulosa,
 )
 from monstervale_ia.agentes import heuristico
 from monstervale_ia.dados_jogo import carregar_fase
@@ -31,16 +31,18 @@ def _linha_comparacao(rotulo: str, r: dict) -> str:
     def pct(chave):
         return f"{r[chave]:.0%}" if chave in r else "—"
     ouro = f"{r['ouro_medio']:.0f}" if "ouro_medio" in r else "—"
+    meio = r.get("chamadas_no_meio")
+    meio = "—" if meio is None else f"{meio:.1f}"
     return (
         f"| {rotulo} | {r['vitorias']:.0%} | {r['tres_estrelas']:.0%} | {r['vidas_media']:.1f} | "
-        f"{pct('perfeitas')} | {r['minutos_medio']:.2f} | {ouro} |"
+        f"{pct('perfeitas')} | {r['minutos_medio']:.2f} | {ouro} | {meio} |"
     )
 
 
 def secao_etapa_c(referencia: dict, gulosa: Resultado, sorteada: Resultado, veredito: dict) -> list[str]:
     cab = [
-        "| | Vitórias | 3★ | Vidas | Sem perder vidas | Minutos | Ouro sobrando |",
-        "|---|---|---|---|---|---|---|",
+        "| | Vitórias | 3★ | Vidas | Sem perder vidas | Minutos | Ouro sobrando | Chamadas no meio da onda |",
+        "|---|---|---|---|---|---|---|---|",
     ]
     rg, rs = referencia["gulosa"], referencia["sorteada"]
     g, s = asdict(gulosa), asdict(sorteada)
@@ -69,10 +71,13 @@ def avaliar_rede(caminho: Path, fase: str, processos: int, saida: Path, referenc
     perturbada = robustez_gulosa(caminho, fase, processos)
     heur = avaliar(fase, "heurístico", heuristico, [0])
     comparacao = comparar_com_humano(gulosa, fase)
+    modo = modo_da_rede(caminho)
     partida = exportar_partida_gulosa(caminho, fase, saida / "partida_gulosa.json")
 
     linhas = [
         f"# Avaliação de {caminho.name} em {fase}",
+        "",
+        f"Modo da rede: {'decidir no surgimento (C2)' if modo else 'antigo (decide só com o campo limpo)'}.",
         "",
         f"**Veredito (decisão 12): {'FASE DOMINADA' if veredito.dominada else 'fase NÃO dominada'}**"
         f" — gulosa {'vence com 3★' if veredito.gulosa_venceu_3_estrelas else 'não vence com 3★'};"
@@ -87,7 +92,7 @@ def avaliar_rede(caminho: Path, fase: str, processos: int, saida: Path, referenc
         linhas.append(
             f"| **melhor humano** | 1 | 100% | {'100%' if h['estrelas'] == 3 else '0%'} | "
             f"{'100%' if h['vidas'] >= carregar_fase(fase)['lives'] else '0%'} | {h['estrelas']} | "
-            f"{h['vidas']} | todas | — | {h['minutos']:.1f} | {h['ouro_final']} |"
+            f"{h['vidas']} | todas | — | {h['minutos']:.1f} | {h['ouro_final']} | — |"
         )
         linhas += [
             "", "## Comparação com o melhor humano", "",
@@ -106,7 +111,7 @@ def avaliar_rede(caminho: Path, fase: str, processos: int, saida: Path, referenc
     dados = {
         "rede": str(caminho), "fase": fase, "veredito": asdict(veredito),
         "gulosa": asdict(gulosa), "sorteada": asdict(sorteada), "gulosa_perturbada": asdict(perturbada),
-        "heuristico": asdict(heur), "comparacao_humano": comparacao,
+        "heuristico": asdict(heur), "comparacao_humano": comparacao, "modo_decidir_no_surgimento": modo,
     }
     if etapa_c is not None:
         dados["etapa_c"] = etapa_c

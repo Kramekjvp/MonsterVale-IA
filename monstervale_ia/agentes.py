@@ -80,8 +80,17 @@ def jogar(env: AmbienteMonstervale, agente: Agente, semente: int = 0) -> dict:
     env.reset(seed=semente)
     rng = np.random.default_rng(semente)
     retorno = 0.0
+    chamadas_no_meio = 0  # chamadas de onda feitas parado num ponto de decisão do meio da onda (C2)
+    meio_de_onda = False
     while True:
-        _, recompensa, terminou, truncou, info = env.step(agente(env, rng))
+        acao = agente(env, rng)
+        if acao == ACAO_CHAMAR and meio_de_onda:
+            chamadas_no_meio += 1
+        _, recompensa, terminou, truncou, info = env.step(acao)
+        meio_de_onda = bool(info.get("meio_de_onda", False))
         retorno += recompensa
         if terminou or truncou:
-            return {**{k: v for k, v in info.items() if k != "mascara"}, "retorno": retorno, "truncou": truncou}
+            return {
+                **{k: v for k, v in info.items() if k != "mascara"},
+                "retorno": retorno, "truncou": truncou, "chamadas_no_meio": chamadas_no_meio,
+            }

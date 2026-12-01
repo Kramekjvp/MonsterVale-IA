@@ -16,6 +16,9 @@ Uso:
   # etapa C (rapidez): premia ganhar rápido; a melhor rede vira a mais rápida entre as que tiram 3★
   uv run python ferramentas/treinar_fase.py --fase level_02 --nome f2_rapida --partir-de resultados/treinos/f2/melhor_rede.pt --peso-tempo 0.1 --bonus-perfeita 0.25 --portao-tres-estrelas 0.9 --portao-vidas 20
   uv run python ferramentas/demo_da_rede.py resultados/treinos/f2/melhor_rede.pt --fase level_02 --saida resultados/demos_f2.pt   # depois: --demos resultados/demos_f2.pt --imitacao-coef 0.5
+  # etapa C2: decide também no meio da onda (ação esperar); a rede de antes precisa ser expandida (expandir_rede.py)
+  uv run python ferramentas/expandir_rede.py resultados/treinos/f2/melhor_rede.pt --globais-novos 3 --acoes-globais 2 --saida resultados/f2_c2.pt
+  uv run python ferramentas/treinar_fase.py --fase level_02 --nome f2_c2 --partir-de resultados/f2_c2.pt --decidir-no-surgimento --peso-tempo 0.1
   uv run tensorboard --logdir resultados/treinos
   uv run python ferramentas/avaliar_agente.py resultados/treinos/f1_s1/melhor_rede.pt --fase level_01 --processos 8
 """
@@ -56,7 +59,19 @@ def recompensas_para_salvar(recompensas: Recompensas) -> dict:
     return {} if recompensas == Recompensas() else dataclasses.asdict(recompensas)
 
 
-def _jogar_gulosa(rede, fase: str, recompensas: Recompensas) -> dict:
+def verificar_rede_inicial(rede_pt: str, decidir_no_surgimento: bool) -> None:
+    """Erro claro se --partir-de é uma rede de 1 saída global (modo antigo) e o modo C2 está ligado."""
+    from monstervale_ia.agente_rede import modo_da_rede
+
+    if decidir_no_surgimento and not modo_da_rede(rede_pt):
+        raise SystemExit(
+            f"erro: {rede_pt} é uma rede do modo antigo (1 saída global) e --decidir-no-surgimento está ligado."
+            " Expanda a rede antes: uv run python ferramentas/expandir_rede.py REDE.pt --globais-novos 3"
+            " --acoes-globais 2 --saida NOVA.pt"
+        )
+
+
+def _jogar_gulosa(rede, fase: str, recompensas: Recompensas, decidir_no_surgimento: bool = False) -> dict:
     from monstervale_ia.ppo import escolher  # aqui dentro: o topo do script roda nos filhos (spawn), sem torch
 
     rede.eval()
@@ -64,19 +79,23 @@ def _jogar_gulosa(rede, fase: str, recompensas: Recompensas) -> dict:
     def agir(env: AmbienteMonstervale, rng: np.random.Generator) -> int:
         return escolher(rede, env._observacao(), env.action_masks(), True, rng)
 
-    return jogar(AmbienteMonstervale(fase, recompensas=recompensas), agir, 0)
+    return jogar(
+        AmbienteMonstervale(fase, recompensas=recompensas, decidir_no_surgimento=decidir_no_surgimento), agir, 0)
 
 
-def medir_tempo_referencia(rede_pt: str, fase: str) -> float:
-    """Duração (segundos de jogo) da partida gulosa da rede salva: quadros / 60."""
+def medir_tempo_referencia(rede_pt: str, fase: str, decidir_no_surgimento: bool = False) -> float:
+    """Duração (segundos de jogo) da partida gulosa da rede salva: quadros / 60 (no mesmo modo do treino)."""
     from monstervale_ia.agente_rede import carregar_rede
 
-    return _jogar_gulosa(carregar_rede(rede_pt, fase), fase, Recompensas())["quadro"] / 60.0
+    rede = carregar_rede(rede_pt, fase)
+    return _jogar_gulosa(rede, fase, Recompensas(), decidir_no_surgimento)["quadro"] / 60.0
 
 
-def avaliar_gulosa(rede, passo: int, fase: str, recompensas: Recompensas = Recompensas()) -> dict:
-    """Uma partida gulosa (determinística) com a rede atual, com as mesmas recompensas do treino."""
-    r = _jogar_gulosa(rede, fase, recompensas)
+def avaliar_gulosa(
+    rede, passo: int, fase: str, recompensas: Recompensas = Recompensas(), decidir_no_surgimento: bool = False,
+) -> dict:
+    """Uma partida gulosa (determinística) com a rede atual, com as mesmas recompensas e o mesmo modo do treino."""
+    r = _jogar_gulosa(rede, fase, recompensas, decidir_no_surgimento)
     rede.train()
     minutos = r["quadro"] / 3600.0
     return {
@@ -97,10 +116,12 @@ def ler_ambiente(pasta: Path) -> dict:
                 "inicio_tardio": float(dados.get("inicio_tardio", 0.0)),
                 "onda_inicio_tardio": int(dados.get("onda_inicio_tardio", 9)),
                 "max_instantaneos": int(dados.get("max_instantaneos", 16)),
-                "recompensas": dict(dados.get("recompensas", {}))}
+                "recompensas": dict(dados.get("recompensas", {})),
+                "decidir_no_surgimento": bool(dados.get("decidir_no_surgimento", False))}
     fase = (pasta / "fase.txt").read_text(encoding="utf-8").strip()
     return {"fase": fase, "bloqueio": (), "fracao_bloqueio": 0.0,
-            "inicio_tardio": 0.0, "onda_inicio_tardio": 9, "max_instantaneos": 16, "recompensas": {}}
+            "inicio_tardio": 0.0, "onda_inicio_tardio": 9, "max_instantaneos": 16, "recompensas": {},
+            "decidir_no_surgimento": False}
 
 
 def opcoes_do_ambiente(ambiente: dict) -> dict:
@@ -108,6 +129,8 @@ def opcoes_do_ambiente(ambiente: dict) -> dict:
     opcoes = {k: ambiente[k] for k in ("bloqueio", "fracao_bloqueio")}
     if ambiente.get("recompensas"):  # padrão: a fábrica fica como antes
         opcoes["recompensas"] = Recompensas(**ambiente["recompensas"])
+    if ambiente.get("decidir_no_surgimento"):  # desligado: a fábrica fica como antes
+        opcoes["decidir_no_surgimento"] = True
     if ambiente.get("inicio_tardio", 0.0) > 0:  # desligado: a fábrica fica como antes
         opcoes.update({k: ambiente[k] for k in ("inicio_tardio", "onda_inicio_tardio", "max_instantaneos")})
     return opcoes
@@ -177,6 +200,9 @@ def principal() -> None:
                         help="com --peso-tempo: só grava melhor_rede.pt com janela/tres_estrelas >= X (0 = sem portão)")
     parser.add_argument("--portao-vidas", type=float, default=0.0, metavar="V",
                         help="com --peso-tempo: só grava melhor_rede.pt com avaliacao/vidas >= V (0 = sem portão)")
+    parser.add_argument("--decidir-no-surgimento", action="store_true",
+                        help="etapa C2: a rede também decide quando a onda termina de surgir (ação esperar). Exige"
+                             " --partir-de de uma rede do modo novo (expandir_rede.py) ou treino do zero")
     parser.add_argument("--demos", default=None, metavar="CAMINHO",
                         help="arquivo de imitacao.salvar_demos usado como demonstrações (no lugar das partidas humanas)"
                              " quando --imitacao-coef > 0")
@@ -197,11 +223,13 @@ def principal() -> None:
         if args.peso_tempo > 0 and not args.partir_de and args.tempo_referencia <= 0:
             parser.error("--peso-tempo > 0 precisa de --partir-de (para medir o tempo de referência)"
                          " ou de --tempo-referencia")
+        if args.partir_de:
+            verificar_rede_inicial(args.partir_de, args.decidir_no_surgimento)
         recompensas = Recompensas()
         if args.peso_tempo > 0 or args.bonus_perfeita > 0:
             referencia = args.tempo_referencia
             if args.peso_tempo > 0 and referencia <= 0:
-                referencia = medir_tempo_referencia(args.partir_de, args.fase)
+                referencia = medir_tempo_referencia(args.partir_de, args.fase, args.decidir_no_surgimento)
                 print(f"tempo de referência medido: {referencia:.1f} s")
             recompensas = Recompensas(tempo=args.peso_tempo, tempo_referencia=referencia, perfeita=args.bonus_perfeita)
         chave_melhor, portao_melhor = escolher_chave_e_portao(
@@ -212,6 +240,8 @@ def principal() -> None:
         if args.inicio_tardio > 0:  # só grava quando ligado: ambiente.json de antes continua igual
             ambiente.update({"inicio_tardio": args.inicio_tardio, "onda_inicio_tardio": args.onda_inicio,
                              "max_instantaneos": args.max_instantaneos})
+        if args.decidir_no_surgimento:  # só grava quando ligado: ambiente.json de antes continua igual
+            ambiente["decidir_no_surgimento"] = True
         if recompensas != Recompensas():  # só grava quando diferente do padrão
             ambiente["recompensas"] = recompensas_para_salvar(recompensas)
         (pasta / "ambiente.json").write_text(
@@ -234,7 +264,8 @@ def principal() -> None:
     rede, historico = treinar(
         functools.partial(AmbienteMonstervale, args.fase, **opcoes_do_ambiente(ambiente)), TIPOS_POR_CELULA, config,
         avaliacao=functools.partial(avaliar_gulosa, fase=args.fase,
-                                    recompensas=Recompensas(**ambiente.get("recompensas", {}))),
+                                    recompensas=Recompensas(**ambiente.get("recompensas", {})),
+                                    decidir_no_surgimento=ambiente.get("decidir_no_surgimento", False)),
         retomar=args.retomar,
     )
     for h in historico:
