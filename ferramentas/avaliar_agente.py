@@ -19,7 +19,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from monstervale_ia.agente_rede import (
-    comparar_com_humano, criterio_dominada, exportar_partida_gulosa, modo_da_rede, robustez_gulosa,
+    comparar_com_humano, criterio_dominada, exportar_partida_gulosa, modo_da_rede, por_ouro_da_rede, robustez_gulosa,
 )
 from monstervale_ia.agentes import heuristico
 from monstervale_ia.dados_jogo import carregar_fase
@@ -65,19 +65,23 @@ def secao_etapa_c(referencia: dict, gulosa: Resultado, sorteada: Resultado, vere
     ]
 
 
-def avaliar_rede(caminho: Path, fase: str, processos: int, saida: Path, referencia: Path | None = None) -> dict:
+def avaliar_rede(
+    caminho: Path, fase: str, processos: int, saida: Path, referencia: Path | None = None,
+    decidir_por_ouro: bool | None = None,
+) -> dict:
     saida.mkdir(parents=True, exist_ok=True)
-    gulosa, sorteada, veredito = criterio_dominada(caminho, fase, processos)
-    perturbada = robustez_gulosa(caminho, fase, processos)
+    gulosa, sorteada, veredito = criterio_dominada(caminho, fase, processos, decidir_por_ouro=decidir_por_ouro)
+    perturbada = robustez_gulosa(caminho, fase, processos, decidir_por_ouro=decidir_por_ouro)
     heur = avaliar(fase, "heurístico", heuristico, [0])
     comparacao = comparar_com_humano(gulosa, fase)
     modo = modo_da_rede(caminho)
-    partida = exportar_partida_gulosa(caminho, fase, saida / "partida_gulosa.json")
+    por_ouro = por_ouro_da_rede(caminho, decidir_por_ouro)
+    partida = exportar_partida_gulosa(caminho, fase, saida / "partida_gulosa.json", decidir_por_ouro=por_ouro)
 
     linhas = [
         f"# Avaliação de {caminho.name} em {fase}",
         "",
-        f"Modo da rede: {'decidir no surgimento (C2)' if modo else 'antigo (decide só com o campo limpo)'}.",
+        f"Modo da rede: {('decidir por ouro (C3)' if por_ouro else 'decidir no surgimento (C2)') if modo else 'antigo (decide só com o campo limpo)'}.",
         "",
         f"**Veredito (decisão 12): {'FASE DOMINADA' if veredito.dominada else 'fase NÃO dominada'}**"
         f" — gulosa {'vence com 3★' if veredito.gulosa_venceu_3_estrelas else 'não vence com 3★'};"
@@ -112,6 +116,7 @@ def avaliar_rede(caminho: Path, fase: str, processos: int, saida: Path, referenc
         "rede": str(caminho), "fase": fase, "veredito": asdict(veredito),
         "gulosa": asdict(gulosa), "sorteada": asdict(sorteada), "gulosa_perturbada": asdict(perturbada),
         "heuristico": asdict(heur), "comparacao_humano": comparacao, "modo_decidir_no_surgimento": modo,
+        "modo_decidir_por_ouro": por_ouro,
     }
     if etapa_c is not None:
         dados["etapa_c"] = etapa_c
@@ -128,7 +133,9 @@ if __name__ == "__main__":
     parser.add_argument("--processos", type=int, default=2)
     parser.add_argument("--saida", type=Path, default=None)
     parser.add_argument("--referencia", type=Path, default=None, help="avaliacao.json anterior (etapa C)")
+    parser.add_argument("--decidir-por-ouro", action="store_true", default=None,
+                        help="força o modo C3 (senão vem da config do .pt ou do ambiente.json ao lado dele)")
     args = parser.parse_args()
     saida = args.saida or args.rede.parent
-    avaliar_rede(args.rede, args.fase, args.processos, saida, args.referencia)
+    avaliar_rede(args.rede, args.fase, args.processos, saida, args.referencia, args.decidir_por_ouro)
     print((saida / "avaliacao.md").read_text(encoding="utf-8"))

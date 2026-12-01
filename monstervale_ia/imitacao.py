@@ -737,12 +737,16 @@ def destilar(
     return historico
 
 
-def jogar_sorteada(rede, fase: str, sementes) -> dict:
-    """Partidas SORTEADAS da rede (no modo da própria rede), uma por semente: resumo agregado."""
+def _opcoes_c3(decidir_por_ouro: bool) -> dict:
+    return {"decidir_por_ouro": True} if decidir_por_ouro else {}  # desligado: o ambiente fica como antes
+
+
+def jogar_sorteada(rede, fase: str, sementes, decidir_por_ouro: bool = False) -> dict:
+    """Partidas SORTEADAS da rede (no modo da própria rede; C3 com ``decidir_por_ouro``), uma por semente: resumo agregado."""
     rede.eval()
     rs = []
     for sem in sementes:
-        env = AmbienteMonstervale(fase, decidir_no_surgimento=rede.acoes_globais == 2)
+        env = AmbienteMonstervale(fase, decidir_no_surgimento=rede.acoes_globais == 2, **_opcoes_c3(decidir_por_ouro))
         rs.append(jogar(env, lambda e, rng: escolher(rede, e._observacao(), e.action_masks(), False, rng), sem))
     n = len(rs)
     return {
@@ -754,10 +758,11 @@ def jogar_sorteada(rede, fase: str, sementes) -> dict:
     }
 
 
-def jogar_gulosa(rede, fase: str) -> dict:
+def jogar_gulosa(rede, fase: str, decidir_por_ouro: bool = False) -> dict:
     """Uma partida gulosa (determinística) da rede: resultado e ações por tipo."""
     rede.eval()
-    env = AmbienteMonstervale(fase, decidir_no_surgimento=rede.acoes_globais == 2)  # modo da rede (C2)
+    env = AmbienteMonstervale(fase, decidir_no_surgimento=rede.acoes_globais == 2,  # modo da rede (C2)
+                              **_opcoes_c3(decidir_por_ouro))
 
     def agir(e: AmbienteMonstervale, rng: np.random.Generator) -> int:
         return escolher(rede, e._observacao(), e.action_masks(), True, rng)

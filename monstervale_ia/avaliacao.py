@@ -51,8 +51,10 @@ def perturbar_fase(fase: dict, semente: int, tempo: float = 0.10, monstros: int 
 
 def ambiente(
     fase: str, perturbacao: int | None = None, gravar: bool = False, decidir_no_surgimento: bool = False,
+    decidir_por_ouro: bool = False,
 ) -> AmbienteMonstervale:
-    env = AmbienteMonstervale(fase, gravar=gravar, decidir_no_surgimento=decidir_no_surgimento)
+    opcoes = {"decidir_por_ouro": True} if decidir_por_ouro else {}  # desligado: o ambiente fica como antes
+    env = AmbienteMonstervale(fase, gravar=gravar, decidir_no_surgimento=decidir_no_surgimento, **opcoes)
     if perturbacao is not None:
         env._dados_fase = perturbar_fase(carregar_fase(fase), perturbacao)
     return env
@@ -100,8 +102,9 @@ CABECALHO = (
 
 
 def _uma(args) -> dict:
-    fase, fabrica, semente, perturbacao, decidir = args
-    return jogar(ambiente(fase, perturbacao, decidir_no_surgimento=decidir), fabrica(), semente)
+    fase, fabrica, semente, perturbacao, decidir, por_ouro = args
+    return jogar(
+        ambiente(fase, perturbacao, decidir_no_surgimento=decidir, decidir_por_ouro=por_ouro), fabrica(), semente)
 
 
 def avaliar(
@@ -112,14 +115,15 @@ def avaliar(
     perturbacoes: list[int | None] | None = None,
     processos: int = 1,
     decidir_no_surgimento: bool = False,
+    decidir_por_ouro: bool = False,
 ) -> Resultado:
     """Joga uma partida por (semente, perturbação) e resume.
 
     `fabrica` cria um agente novo por partida (agentes podem guardar estado).
-    Sem `perturbacoes`, usa o jogo original. Com `decidir_no_surgimento`, o ambiente é o da etapa C2.
+    Sem `perturbacoes`, usa o jogo original. Com `decidir_no_surgimento`, o ambiente é o da etapa C2; com `decidir_por_ouro` também, o da C3.
     """
     perturbacoes = perturbacoes or [None]
-    tarefas = [(fase, fabrica, s, p, decidir_no_surgimento) for p in perturbacoes for s in sementes]
+    tarefas = [(fase, fabrica, s, p, decidir_no_surgimento, decidir_por_ouro) for p in perturbacoes for s in sementes]
     if processos > 1:
         with ProcessPoolExecutor(processos) as pool:
             resumos = list(pool.map(_uma, tarefas))

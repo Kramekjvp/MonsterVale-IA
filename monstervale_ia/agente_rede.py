@@ -9,6 +9,7 @@ O arquivo da rede é o do treino: ``{"rede": state_dict, "config": asdict(Config
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from functools import lru_cache, partial
 from pathlib import Path
@@ -37,6 +38,25 @@ def modo_da_rede(caminho_ou_estado: str | Path | dict) -> bool:
         dados = torch.load(dados, map_location="cpu", weights_only=False)
     estado = dados["rede"] if "rede" in dados else dados
     return int(estado["cabeca_chamar.2.weight"].shape[0]) == 2
+
+
+def por_ouro_da_rede(caminho: str | Path, explicito: bool | None = None) -> bool:
+    """O modo C3 (decidir por ouro) vale para esta rede? A rede C3 tem o mesmo formato da C2, então o modo vem de fora.
+
+    Ordem: o argumento ``explicito`` (flag) manda; senão a chave ``decidir_por_ouro`` da config gravada no .pt;
+    senão o ``ambiente.json`` na pasta do arquivo (treino de ``treinar_fase.py``). Só vale em rede C2.
+    """
+    if explicito is not None:
+        return bool(explicito)
+    dados = torch.load(caminho, map_location="cpu", weights_only=False)
+    if not modo_da_rede(dados):
+        return False
+    if "decidir_por_ouro" in dados.get("config", {}):
+        return bool(dados["config"]["decidir_por_ouro"])
+    ambiente_json = Path(caminho).parent / "ambiente.json"
+    if ambiente_json.exists():
+        return bool(json.loads(ambiente_json.read_text(encoding="utf-8")).get("decidir_por_ouro", False))
+    return False
 
 
 def carregar_rede(caminho: str | Path, fase: str) -> RedePolitica:
@@ -79,25 +99,32 @@ class Veredito:
 
 
 def criterio_dominada(
-    caminho: str | Path, fase: str, processos: int = 1, sementes: list[int] | None = None
+    caminho: str | Path, fase: str, processos: int = 1, sementes: list[int] | None = None,
+    decidir_por_ouro: bool | None = None,
 ) -> tuple[Resultado, Resultado, Veredito]:
     """Devolve (gulosa, sorteada, veredito). A gulosa joga a semente 0 (é determinística)."""
     modo = modo_da_rede(caminho)
-    gulosa = avaliar(fase, "rede gulosa", fabrica_agente(caminho, fase, True), [0], decidir_no_surgimento=modo)
+    ouro = por_ouro_da_rede(caminho, decidir_por_ouro)
+    gulosa = avaliar(fase, "rede gulosa", fabrica_agente(caminho, fase, True), [0], decidir_no_surgimento=modo,
+                     decidir_por_ouro=ouro)
     sorteada = avaliar(
         fase, "rede sorteada", fabrica_agente(caminho, fase, False),
         SEMENTES_SORTEADA if sementes is None else sementes, processos=processos, decidir_no_surgimento=modo,
+        decidir_por_ouro=ouro,
     )
     gulosa_ok = gulosa.tres_estrelas == 1.0
     veredito = Veredito(gulosa_ok and sorteada.tres_estrelas >= MINIMO_TRES_ESTRELAS, gulosa_ok, sorteada.tres_estrelas)
     return gulosa, sorteada, veredito
 
 
-def robustez_gulosa(caminho: str | Path, fase: str, processos: int = 1, perturbacoes: list[int] | None = None) -> Resultado:
+def robustez_gulosa(
+    caminho: str | Path, fase: str, processos: int = 1, perturbacoes: list[int] | None = None,
+    decidir_por_ouro: bool | None = None,
+) -> Resultado:
     return avaliar(
         fase, "rede gulosa, perturbada", fabrica_agente(caminho, fase, True), [0],
         PERTURBACOES if perturbacoes is None else perturbacoes, processos=processos,
-        decidir_no_surgimento=modo_da_rede(caminho),
+        decidir_no_surgimento=modo_da_rede(caminho), decidir_por_ouro=por_ouro_da_rede(caminho, decidir_por_ouro),
     )
 
 
@@ -111,12 +138,15 @@ def comparar_com_humano(gulosa: Resultado, fase: str) -> dict | None:
     }
 
 
-def exportar_partida_gulosa(caminho: str | Path, fase: str, destino: Path, agente: Agente | None = None) -> Path:
+def exportar_partida_gulosa(
+    caminho: str | Path, fase: str, destino: Path, agente: Agente | None = None, decidir_por_ouro: bool | None = None,
+) -> Path:
     """Joga a gulosa gravando e salva a partida no formato do jogo (para o M7 assistir no Godot).
 
     No modo C2 as chamadas do meio da onda saem com o tempo real da simulação (as ondas se sobrepõem).
     ``agente`` (só para testes) troca a rede por uma política fabricada, no modo da rede.
     """
-    env = ambiente(fase, gravar=True, decidir_no_surgimento=modo_da_rede(caminho))
+    env = ambiente(fase, gravar=True, decidir_no_surgimento=modo_da_rede(caminho),
+                   decidir_por_ouro=por_ouro_da_rede(caminho, decidir_por_ouro))
     jogar(env, agente or criar_agente(str(caminho), fase, True), 0)
     return env.salvar_relatorio(destino)
