@@ -49,3 +49,19 @@ A **C3**, decisão por ouro, foi aprovada em 2026-12-01. Nas partidas humanas ve
 - O modo vem da flag `--decidir-por-ouro`, da config do `.pt` (`decidir_por_ouro`) ou do `ambiente.json` do treino.
 - Limite do critério: a parada só acontece quando a máscara CRESCE. Um registro humano de algo que já era pagável no
   ponto anterior não ganha ponto de decisão no instante dele e só é aplicado no ponto seguinte.
+
+### `ganho_ouro_parada` e o diagnóstico de teto
+
+- `ganho_ouro_parada=X` (padrão 0, desligado): além de "a máscara cresce", o ambiente também para quando o ouro
+  subiu >= X desde o ponto de decisão de onde saiu. Continuam valendo `max_pontos_ouro` e `intervalo_min_ouro`.
+- Teto medido com X=1, 200 paradas e intervalo 30: as partidas humanas F2 e F3 ainda perdem e F4/F5 ficam em 1★.
+  O gargalo não são os pontos de decisão: o humano espera entre limpar o campo e chamar a onda, e o ambiente
+  (tempo parado fora da onda) não tem ação de esperar. Rodando a espera do humano antes de cada chamada, F2 passou a
+  vencer (2★, 13 vidas). Uma ação de esperar com custo de tempo é a decisão de projeto pendente.
+
+### Exportação para o Godot (chamadas sobrepostas)
+
+O `recorded_player.gd` anota `_started[n]` um quadro DEPOIS da chamada. Chamada com campo limpo usa `started_at(n)`
+direto; chamada com a onda anterior ainda em campo usa `_started[n-1] + started_at(n) - started_at(n-1)`. Por isso
+`salvar_relatorio` desloca o `started_at` das ondas sobrepostas (−1/60 s por elo da cadeia) e ajusta o `time` das
+ações de cada onda para compensar. Coberto por `testes/test_repeticao_godot.py` (lento, usa o Godot de verdade).

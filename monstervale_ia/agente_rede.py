@@ -46,9 +46,13 @@ def por_ouro_da_rede(caminho: str | Path, explicito: bool | None = None) -> bool
     Ordem: o argumento ``explicito`` (flag) manda; senão a chave ``decidir_por_ouro`` da config gravada no .pt;
     senão o ``ambiente.json`` na pasta do arquivo (treino de ``treinar_fase.py``). Só vale em rede C2.
     """
-    if explicito is not None:
-        return bool(explicito)
     dados = torch.load(caminho, map_location="cpu", weights_only=False)
+    if explicito is not None:
+        if explicito and not modo_da_rede(dados):
+            raise ValueError(
+                f"{caminho} é uma rede do modo antigo (1 saída global): decidir por ouro (C3) exige uma rede C2."
+                " Expanda-a antes (ferramentas/expandir_rede.py) ou tire a flag --decidir-por-ouro.")
+        return bool(explicito)
     if not modo_da_rede(dados):
         return False
     if "decidir_por_ouro" in dados.get("config", {}):

@@ -128,8 +128,24 @@ def test_parada_so_quando_a_mascara_cresce():
 
 def test_relatorio_com_acoes_no_meio_da_onda(tmp_path):
     env = _env(gravar=True, intervalo_min_ouro=1)
-    _jogar(env)
-    assert any(r["wave"] >= 1 for r in env.relatorio.acoes)
+    rng = np.random.default_rng(0)
+    no_meio = 0
+    for _ in range(3000):
+        acao = _politica(env, rng)
+        if env._meio_de_onda and acao not in (ACAO_CHAMAR, ACAO_ESPERAR):
+            no_meio += 1  # construção com monstros em campo
+        _, _, term, trunc, _ = env.step(acao)
+        if term or trunc:
+            break
+    assert no_meio >= 3
+    # ação registrada com monstros em campo: o tempo dela cai depois do início da onda e antes de limpar
+    ondas = env.relatorio.ondas
+    durante = [
+        a for a in env.relatorio.acoes
+        if a["wave"] >= 1 and ondas[a["wave"] - 1]["started_at"] < a["time"]
+        and (ondas[a["wave"] - 1]["cleared_at"] is None or a["time"] < ondas[a["wave"] - 1]["cleared_at"])
+    ]
+    assert len(durante) >= no_meio
     env.salvar_relatorio(tmp_path / "p.json")
     assert (tmp_path / "p.json").exists()
 

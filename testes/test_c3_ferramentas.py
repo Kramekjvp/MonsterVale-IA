@@ -133,3 +133,13 @@ def test_decidir_por_ouro_sem_surgimento_e_erro(monkeypatch, tmp_path):
     monkeypatch.setattr(sys, "argv", ["x", "--fase", FASE, "--nome", "e", "--decidir-por-ouro"])
     with pytest.raises(SystemExit):
         t.principal()
+
+
+def test_flag_por_ouro_em_rede_antiga_da_mensagem_clara(tmp_path):
+    rede = criar_rede(AmbienteMonstervale(FASE), TIPOS_POR_CELULA, **PEQUENA)
+    antiga = tmp_path / "antiga.pt"
+    torch.save({"rede": rede.state_dict(), "config": {"rede": PEQUENA}}, antiga)
+    with pytest.raises(ValueError, match="modo antigo"):
+        por_ouro_da_rede(antiga, True)
+    assert por_ouro_da_rede(antiga, False) is False
+    assert por_ouro_da_rede(antiga) is False

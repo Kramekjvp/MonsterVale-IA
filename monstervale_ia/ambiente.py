@@ -602,11 +602,27 @@ class AmbienteMonstervale(gym.Env):
             raise RuntimeError("crie o ambiente com gravar=True para salvar relatórios")
         if self.relatorio.resultado == "playing" and self.sim.estado != "playing":
             self.relatorio.terminar(self.sim.estado, self.sim)
-        if para_repetir:
+        if para_repetir and not getattr(self.relatorio, "_ajustado", False):
+            self.relatorio._ajustado = True
+            ondas = self.relatorio.ondas
+            # d[n] = quanto o started_at registrado da onda n sai deslocado do instante real da chamada.
+            # O recorded_player anota _started[n] UM quadro depois da chamada e calcula a chamada seguinte
+            # (sobreposta: com a onda anterior ainda sem limpar) como _started[n-1] + started_at(n) - started_at(n-1);
+            # para cair no quadro exato, started_at(n) - started_at(n-1) tem que ser o intervalo real menos 1/60.
+            # Chamada com campo limpo usa started_at(n) direto (sem deslocamento). Cadeias de sobreposição
+            # acumulam -1/60 por elo. As ações da onda n (tempo relativo a started_at(n)) compensam o deslocamento.
+            desloc = {0: 0.0}
+            for onda in ondas:
+                n = int(onda["number"])
+                anterior = ondas[n - 2] if n >= 2 else None
+                sobreposta = anterior is not None and (
+                    anterior["cleared_at"] is None or anterior["cleared_at"] > onda["started_at"])
+                desloc[n] = desloc[n - 1] - PASSO if sobreposta else 0.0
             for acao in self.relatorio.acoes:
-                if acao["wave"] >= 1 and not acao.get("_ajustada"):
-                    acao["time"] -= PASSO
-                    acao["_ajustada"] = True
+                if acao["wave"] >= 1:
+                    acao["time"] += desloc[int(acao["wave"])] - PASSO
+            for onda in ondas:
+                onda["started_at"] += desloc[int(onda["number"])]
         caminho = self.relatorio.salvar(caminho)
         return caminho
 
