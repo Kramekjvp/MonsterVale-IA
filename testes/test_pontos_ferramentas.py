@@ -147,3 +147,77 @@ def test_treino_minusculo_com_pontos(tmp_path, monkeypatch):
                                       "--max-pontos-ouro", "5"])  # pontos sem --decidir-por-ouro: erro
     with pytest.raises(SystemExit):
         t.principal()
+
+
+def _rede_com_pontos(rede_c2, destino, **config):
+    salvo = torch.load(rede_c2, weights_only=False)
+    salvo["config"] = {**salvo["config"], **config}
+    torch.save(salvo, destino)
+    return destino
+
+
+def test_avaliar_rede_usa_os_mesmos_pontos_na_avaliacao_e_na_exportacao(rede_c2, tmp_path, monkeypatch):
+    """Flag igual ao padrão sobre rede com config não padrão: avaliação e exportação veem os mesmos pontos."""
+    from types import SimpleNamespace
+
+    rede = _rede_com_pontos(rede_c2, tmp_path / "r200.pt", decidir_por_ouro=True, **PONTOS)
+    av = _script("avaliar_agente")
+    resultado = SimpleNamespace(partidas=1, linha=lambda: "")
+    veredito = SimpleNamespace(dominada=True, gulosa_venceu_3_estrelas=True, tres_estrelas_sorteada=1.0, minimo=0.97)
+    efetivos = {}
+
+    def espia(nome):
+        def falso(caminho, *a, pontos=None, pontos_resolvidos=None, **k):
+            # o que a função de fato usaria: resolvido já vale como está; senão resolve como pontos_da_rede
+            efetivos[nome] = pontos_resolvidos if pontos_resolvidos is not None else pontos_da_rede(caminho, pontos)
+            if nome == "criterio":
+                return resultado, resultado, veredito
+            return resultado if nome == "robustez" else tmp_path / "p.json"
+        return falso
+
+    monkeypatch.setattr(av, "criterio_dominada", espia("criterio"))
+    monkeypatch.setattr(av, "robustez_gulosa", espia("robustez"))
+    monkeypatch.setattr(av, "exportar_partida_gulosa", espia("exportacao"))
+    monkeypatch.setattr(av, "avaliar", lambda *a, **k: resultado)
+    monkeypatch.setattr(av, "comparar_com_humano", lambda *a, **k: None)
+    monkeypatch.setattr(av, "asdict", lambda x: {})
+    dados = av.avaliar_rede(rede, FASE, 1, tmp_path / "saida", pontos={"max_pontos_ouro": 6})  # 6 = padrão
+    assert efetivos["criterio"] == efetivos["robustez"] == efetivos["exportacao"] == {
+        "ganho_ouro_parada": 1, "intervalo_min_ouro": 15}  # max_pontos_ouro 6 (flag) venceu os 200 da config
+    assert dados["pontos_ouro"] == efetivos["exportacao"]
+
+
+def test_exportacao_com_pontos_resolvidos_nao_resolve_de_novo(rede_c2, tmp_path, monkeypatch):
+    import monstervale_ia.agente_rede as ar
+
+    rede = _rede_com_pontos(rede_c2, tmp_path / "r200.pt", decidir_por_ouro=True, **PONTOS)
+    vistos = []
+    original = ar.ambiente
+    monkeypatch.setattr(ar, "ambiente", lambda *a, **k: vistos.append(k.get("pontos")) or original(*a, **k))
+    exportar_partida_gulosa(rede, FASE, tmp_path / "p.json", decidir_por_ouro=True, pontos_resolvidos={})
+    assert vistos == [{}]  # {} = padrão do ambiente, não os 200 da config do .pt
+
+
+def test_treino_herda_os_pontos_da_rede_de_partida(rede_c2, tmp_path, monkeypatch, capsys):
+    t = _script("treinar_fase")
+    padrao = criar_rede(AmbienteMonstervale(FASE, decidir_no_surgimento=True), TIPOS_POR_CELULA)  # arquitetura do treino
+    torch.save({"rede": padrao.state_dict(), "config": {"rede": {}, "decidir_por_ouro": True, **PONTOS}}, tmp_path / "clonada.pt")
+    rede = tmp_path / "clonada.pt"
+    assert t.herdar_pontos(str(rede), False, {}) == (True, PONTOS)
+    assert t.herdar_pontos(str(rede), False, {"max_pontos_ouro": 6}) == (
+        True, {"ganho_ouro_parada": 1, "intervalo_min_ouro": 15})
+    assert t.herdar_pontos(None, False, {}) == (False, {})  # sem --partir-de: nada herdado
+    assert t.herdar_pontos(str(rede_c2), False, {}) == (False, {})  # rede sem config de pontos: continua esparso
+    monkeypatch.setattr(t, "RAIZ", tmp_path)
+    base = ["x", "--fase", FASE, "--passos", "256", "--ambientes", "2", "--passos-por-coleta", "64",
+            "--avaliar-a-cada", "1000", "--partir-de", str(rede)]
+    monkeypatch.setattr(sys, "argv", [*base, "--nome", "herda"])  # nenhuma flag de pontos
+    t.principal()
+    bruto = json.loads((tmp_path / "resultados" / "treinos" / "herda" / "ambiente.json").read_text(encoding="utf-8"))
+    assert bruto["decidir_por_ouro"] is True and bruto["decidir_no_surgimento"] is True
+    assert {k: bruto[k] for k in PONTOS} == PONTOS
+    assert "ambiente do treino" in capsys.readouterr().out
+    monkeypatch.setattr(sys, "argv", [*base, "--nome", "flag", "--max-pontos-ouro", "6"])  # a flag vence a herança
+    t.principal()
+    bruto = json.loads((tmp_path / "resultados" / "treinos" / "flag" / "ambiente.json").read_text(encoding="utf-8"))
+    assert "max_pontos_ouro" not in bruto and bruto["ganho_ouro_parada"] == 1 and bruto["intervalo_min_ouro"] == 15

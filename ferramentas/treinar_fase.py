@@ -135,6 +135,25 @@ def ler_ambiente(pasta: Path) -> dict:
             "decidir_no_surgimento": False, "decidir_por_ouro": False}  # sem pontos: padrão do ambiente
 
 
+def herdar_pontos(partir_de: str | None, decidir_por_ouro: bool, pontos: dict) -> tuple[bool, dict]:
+    """(decidir_por_ouro, pontos) finais: as flags mandam; o que faltar vem da config da rede de --partir-de.
+
+    Sem herança o treino a partir de uma rede C3 voltaria em silêncio ao modo esparso. Pontos só valem no
+    modo por ouro; devolve só os pontos diferentes do padrão.
+    """
+    if partir_de:
+        from monstervale_ia.agente_rede import pontos_da_rede, por_ouro_da_rede
+        decidir_por_ouro = por_ouro_da_rede(partir_de, True if decidir_por_ouro else None)
+        if decidir_por_ouro:
+            pontos = pontos_da_rede(partir_de, pontos)
+    return decidir_por_ouro, so_pontos_diferentes(pontos) if decidir_por_ouro else dict(pontos)
+
+
+def ambiente_pontos_completos(pontos: dict) -> dict:
+    from monstervale_ia.avaliacao import PADRAO_PONTOS
+    return {**PADRAO_PONTOS, **pontos}
+
+
 def opcoes_do_ambiente(ambiente: dict) -> dict:
     """Argumentos (além da fase) da fábrica do AmbienteMonstervale a partir do dicionário de ler_ambiente."""
     opcoes = {k: ambiente[k] for k in ("bloqueio", "fracao_bloqueio")}
@@ -241,9 +260,13 @@ def principal() -> None:
         if args.peso_tempo > 0 and not args.partir_de and args.tempo_referencia <= 0:
             parser.error("--peso-tempo > 0 precisa de --partir-de (para medir o tempo de referência)"
                          " ou de --tempo-referencia")
-        if args.decidir_por_ouro and not args.decidir_no_surgimento:
-            parser.error("--decidir-por-ouro exige --decidir-no-surgimento")
         pontos = pontos_dos_argumentos(args)
+        args.decidir_por_ouro, pontos = herdar_pontos(args.partir_de, args.decidir_por_ouro, pontos)
+        if args.decidir_por_ouro and not args.decidir_no_surgimento:
+            if args.partir_de:  # herdado da rede: o modo por ouro só existe com decisão no surgimento
+                args.decidir_no_surgimento = True
+            else:
+                parser.error("--decidir-por-ouro exige --decidir-no-surgimento")
         if pontos and not args.decidir_por_ouro:
             parser.error("--ganho-ouro-parada, --max-pontos-ouro, --intervalo-min-ouro e --config-pontos"
                          " exigem --decidir-por-ouro")
@@ -270,6 +293,7 @@ def principal() -> None:
         if args.decidir_por_ouro:  # idem; o agente_rede.por_ouro_da_rede lê daqui quando o .pt não diz
             ambiente["decidir_por_ouro"] = True
             ambiente.update(so_pontos_diferentes(pontos))  # só quando diferentes do padrão
+            print(f"ambiente do treino: decidir_por_ouro, pontos {ambiente_pontos_completos(pontos)}")
         if recompensas != Recompensas():  # só grava quando diferente do padrão
             ambiente["recompensas"] = recompensas_para_salvar(recompensas)
         (pasta / "ambiente.json").write_text(

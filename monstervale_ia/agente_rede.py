@@ -168,15 +168,19 @@ def comparar_com_humano(gulosa: Resultado, fase: str) -> dict | None:
 
 def exportar_partida_gulosa(
     caminho: str | Path, fase: str, destino: Path, agente: Agente | None = None, decidir_por_ouro: bool | None = None,
-    pontos: dict | None = None,
+    pontos: dict | None = None, pontos_resolvidos: dict | None = None,
 ) -> Path:
     """Joga a gulosa gravando e salva a partida no formato do jogo (para o M7 assistir no Godot).
 
     No modo C2 as chamadas do meio da onda saem com o tempo real da simulação (as ondas se sobrepõem).
     ``agente`` (só para testes) troca a rede por uma política fabricada, no modo da rede.
+    ``pontos_resolvidos`` (já passou por ``pontos_da_rede``; {} = padrão do ambiente) é usado como está, sem
+    consultar a config da rede: uma flag igual ao padrão não pode voltar para a config do .pt.
     """
     ouro = por_ouro_da_rede(caminho, decidir_por_ouro)
+    if pontos_resolvidos is None:
+        pontos_resolvidos = pontos_da_rede(caminho, pontos) if ouro else {}
     env = ambiente(fase, gravar=True, decidir_no_surgimento=modo_da_rede(caminho), decidir_por_ouro=ouro,
-                   pontos=pontos_da_rede(caminho, pontos) if ouro else {})
+                   pontos=pontos_resolvidos if ouro else {})
     jogar(env, agente or criar_agente(str(caminho), fase, True), 0)
     return env.salvar_relatorio(destino)

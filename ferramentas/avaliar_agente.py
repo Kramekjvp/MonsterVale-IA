@@ -25,7 +25,7 @@ from monstervale_ia.agente_rede import (
 from monstervale_ia.agentes import heuristico
 from monstervale_ia.dados_jogo import carregar_fase
 from monstervale_ia.avaliacao import (
-    CABECALHO, Resultado, adicionar_flags_pontos, avaliar, pontos_dos_argumentos, veredito_etapa_c,
+    CABECALHO, PADRAO_PONTOS, Resultado, adicionar_flags_pontos, avaliar, pontos_dos_argumentos, veredito_etapa_c,
 )
 
 
@@ -73,16 +73,18 @@ def avaliar_rede(
     decidir_por_ouro: bool | None = None, pontos: dict | None = None,
 ) -> dict:
     saida.mkdir(parents=True, exist_ok=True)
+    por_ouro = por_ouro_da_rede(caminho, decidir_por_ouro)
+    pontos_usados = pontos_da_rede(caminho, pontos) if por_ouro else {}  # resolvidos UMA vez
+    # Completos (as 3 chaves): resolver de novo dentro das funções dá o mesmo, mesmo quando a flag = padrão.
+    pontos_completos = {**PADRAO_PONTOS, **pontos_usados} if por_ouro else None
     gulosa, sorteada, veredito = criterio_dominada(
-        caminho, fase, processos, decidir_por_ouro=decidir_por_ouro, pontos=pontos)
-    perturbada = robustez_gulosa(caminho, fase, processos, decidir_por_ouro=decidir_por_ouro, pontos=pontos)
+        caminho, fase, processos, decidir_por_ouro=decidir_por_ouro, pontos=pontos_completos)
+    perturbada = robustez_gulosa(caminho, fase, processos, decidir_por_ouro=decidir_por_ouro, pontos=pontos_completos)
     heur = avaliar(fase, "heurístico", heuristico, [0])
     comparacao = comparar_com_humano(gulosa, fase)
     modo = modo_da_rede(caminho)
-    por_ouro = por_ouro_da_rede(caminho, decidir_por_ouro)
-    pontos_usados = pontos_da_rede(caminho, pontos) if por_ouro else {}
     partida = exportar_partida_gulosa(
-        caminho, fase, saida / "partida_gulosa.json", decidir_por_ouro=por_ouro, pontos=pontos_usados)
+        caminho, fase, saida / "partida_gulosa.json", decidir_por_ouro=por_ouro, pontos_resolvidos=pontos_usados)
 
     linhas = [
         f"# Avaliação de {caminho.name} em {fase}",
