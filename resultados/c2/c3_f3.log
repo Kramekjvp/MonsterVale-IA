@@ -1,0 +1,12 @@
+tempo de referência medido: 380.9 s
+passo    30720  treino +2.46  guloso +2.66 (3★, 20 vidas)  entropia 0.07  138 passos/s
+passo    61440  treino +2.66  guloso +2.66 (3★, 20 vidas)  entropia 0.06  139 passos/s
+passo    92160  treino +2.64  guloso +2.66 (3★, 20 vidas)  entropia 0.05  138 passos/s
+passo   122880  treino +2.64  guloso +2.66 (3★, 20 vidas)  entropia 0.06  133 passos/s
+passo   153600  treino +2.60  guloso +2.66 (3★, 20 vidas)  entropia 0.08  130 passos/s
+passo   184320  treino +2.66  guloso +2.66 (3★, 20 vidas)  entropia 0.07  129 passos/s
+passo   215040  treino +2.66  guloso +2.66 (3★, 20 vidas)  entropia 0.07  128 passos/s
+passo   245760  treino +2.66  guloso +2.66 (3★, 20 vidas)  entropia 0.05  124 passos/s
+passo   276480  treino +2.66  guloso +2.66 (3★, 20 vidas)  entropia 0.03  119 passos/s
+janela/tres_estrelas final: 0.995 (vitórias 1.000)
+CUDA: True  → C:\Users\W10\MonsterVale-IA\.claude\worktrees\m6-inicio-97faff\resultados\treinos\c3_f3
