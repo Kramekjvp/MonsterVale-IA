@@ -1,0 +1,159 @@
+"""Etapa D: repetição do plano, avaliação e busca (rápidos; o teste com o Godot fica em test_busca_godot.py)."""
+
+import csv
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from monstervale_ia.ambiente import ACAO_CHAMAR, ACAO_ESPERAR, AmbienteMonstervale
+from monstervale_ia.busca import (
+    PARAMETROS_PADRAO,
+    avaliar_planos,
+    buscar,
+    nota_de,
+    repetir_plano,
+)
+from monstervale_ia.imitacao import carregar_demos
+from monstervale_ia.plano import Contexto, compor, decompor, mutar, validar_plano
+
+RAIZ = Path(__file__).resolve().parent.parent
+GULOSA = RAIZ / "resultados" / "c2" / "level_01_partida_gulosa.json"
+FASE = "level_01"
+
+
+@pytest.fixture(scope="module")
+def semente():
+    return json.loads(GULOSA.read_text(encoding="utf-8"))
+
+
+@pytest.fixture(scope="module")
+def rep(semente):
+    return repetir_plano(FASE, semente, gravar_demo=True, gravar_relatorio=True)
+
+
+def test_repeticao_e_deterministica(semente):
+    a = repetir_plano(FASE, semente, gravar_demo=True)
+    b = repetir_plano(FASE, semente, gravar_demo=True)
+    assert a.resultado == b.resultado
+    assert np.array_equal(a.demo.acoes, b.demo.acoes)
+    assert np.array_equal(a.demo.grid, b.demo.grid)
+    assert nota_de(a.resultado) == nota_de(b.resultado)
+
+
+def test_gravar_nao_muda_o_resultado(semente, rep):
+    assert repetir_plano(FASE, semente).resultado == rep.resultado
+
+
+def test_gulosa_da_rede_repete_perto_do_original(rep):
+    r = rep.resultado
+    assert r.estado == "won" and r.vidas == 20 and r.estrelas == 3
+    assert r.quadros / 3600 < 4.3  # a gulosa original leva 3,74 min
+
+
+def test_demo_tem_acoes_permitidas_pela_mascara(rep):
+    d = rep.demo
+    assert d.estado == "won" and len(d) > 10
+    assert d.mascaras[np.arange(len(d)), d.acoes].all()
+    assert ACAO_CHAMAR in d.acoes and ACAO_ESPERAR in d.acoes
+
+
+def test_relatorio_do_plano_e_um_plano_valido_e_idempotente(rep):
+    ctx = Contexto.de_fase(FASE)
+    relatorio = rep.relatorio
+    assert validar_plano(relatorio, ctx) == []
+    de_novo = repetir_plano(FASE, relatorio)
+    assert nota_de(de_novo.resultado) == nota_de(rep.resultado)
+
+
+def test_acao_invalida_vira_pendente_e_nao_quebra(semente):
+    ctx = Contexto.de_fase(FASE)
+    acoes, atrasos = decompor(semente, ctx)
+    # melhora uma célula que só será ocupada tarde, e uma que nunca é: ambas sobram pendentes
+    plano = compor(FASE, acoes, atrasos, ctx)
+    plano["actions"].append({"time": 0.0, "action": "upgrade", "unit": "archer", "cell": [1, 1], "level": 2,
+                             "gold_after": 0, "wave": 0})
+    r = repetir_plano(FASE, plano).resultado
+    assert r.estado in ("won", "lost")
+    assert r.pendentes >= 1
+
+
+def test_chamada_com_campo_limpo_e_a_mais_lenta(semente):
+    """Zerar todas as sobreposições (atrasos None) não pode ser mais rápido que a gulosa sobreposta."""
+    ctx = Contexto.de_fase(FASE)
+    acoes, atrasos = decompor(semente, ctx)
+    limpo = compor(FASE, acoes, [None] * len(atrasos), ctx)
+    assert repetir_plano(FASE, limpo).resultado.quadros >= repetir_plano(FASE, semente).resultado.quadros
+
+
+@pytest.mark.lento
+def test_avaliar_planos_em_paralelo_igual_ao_serial(semente):
+    ctx = Contexto.de_fase(FASE)
+    rng = np.random.default_rng(3)
+    base = compor(FASE, *decompor(semente, ctx), ctx)
+    planos = [base] + [mutar(base, rng, ctx) for _ in range(5)]
+    serial = [nota_de(repetir_plano(FASE, p).resultado) for p in planos]
+    assert avaliar_planos(FASE, planos, PARAMETROS_PADRAO, processos=2) == serial
+
+
+def test_busca_minuscula_nunca_piora_e_grava_tudo(tmp_path, semente):
+    saida = tmp_path / "busca"
+    inicial = nota_de(repetir_plano(FASE, semente).resultado)
+    r = buscar(FASE, [semente], saida, minutos=5.0, processos=1, semente=1, max_avaliacoes=8, lote=4)
+    assert r["nota"] >= inicial
+    assert r["avaliacoes"] >= 8
+    for nome in ("melhor_plano.json", "melhor_demo.pt", "historico.csv", "config.json"):
+        assert (saida / nome).exists(), nome
+    linhas = list(csv.DictReader((saida / "historico.csv").open(encoding="utf-8")))
+    notas = [tuple(json.loads(l["nota"])) for l in linhas]
+    assert notas and notas == sorted(notas)  # cada linha do histórico é uma melhora
+    config = json.loads((saida / "config.json").read_text(encoding="utf-8"))
+    assert config["parametros"] == PARAMETROS_PADRAO
+    # o melhor plano exportado, repetido, dá o mesmo resultado
+    plano = json.loads((saida / "melhor_plano_busca.json").read_text(encoding="utf-8"))
+    assert nota_de(repetir_plano(FASE, plano, config["parametros"]).resultado) == r["nota"]
+    # a demo do melhor plano tem ações permitidas pela máscara
+    demo = carregar_demos(saida / "melhor_demo.pt")[0]
+    assert demo.mascaras[np.arange(len(demo)), demo.acoes].all()
+    assert (demo.estado, demo.vidas) == ("won", r["vidas"])
+
+
+@pytest.mark.lento
+def test_busca_com_mesma_semente_e_avaliacoes_repete(tmp_path, semente):
+    a = buscar(FASE, [semente], tmp_path / "a", minutos=5.0, processos=2, semente=5, max_avaliacoes=18, lote=6)
+    b = buscar(FASE, [semente], tmp_path / "b", minutos=5.0, processos=2, semente=5, max_avaliacoes=18, lote=6)
+    assert a["nota"] == b["nota"]
+
+    def sem_data(pasta):
+        plano = json.loads((pasta / "melhor_plano.json").read_text(encoding="utf-8"))
+        plano.pop("started_at")
+        return plano
+
+    assert sem_data(tmp_path / "a") == sem_data(tmp_path / "b")
+
+
+def test_ambiente_padrao_para_a_demo():
+    env = AmbienteMonstervale(FASE, decidir_no_surgimento=True, decidir_por_ouro=True, **PARAMETROS_PADRAO)
+    assert env.decidir_por_ouro
+
+
+def test_permitida_igual_a_mascara_do_ambiente():
+    from monstervale_ia.agentes import heuristico
+    from monstervale_ia.busca import _permitida, criar_ambiente
+
+    env = criar_ambiente(FASE)
+    env.reset(seed=0)
+    rng = np.random.default_rng(0)
+    escolher = heuristico(None)
+    amostra = np.random.default_rng(1)
+    for _ in range(120):
+        mascara = env.action_masks()
+        for a in np.concatenate([np.flatnonzero(mascara)[:20], amostra.integers(0, len(mascara), 60)]):
+            assert _permitida(env, int(a)) == bool(mascara[a]), a
+        acao = escolher(env, rng)
+        if not mascara[acao]:
+            acao = ACAO_ESPERAR if env._meio_de_onda else ACAO_CHAMAR
+        _, _, term, trunc, _ = env.step(acao)
+        if term or trunc:
+            break
