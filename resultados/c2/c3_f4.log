@@ -1,0 +1,11 @@
+retomando c3_f4 em level_04 com a config salva (300000 passos, 24 ambientes)
+passo    61440  treino +2.55  guloso +2.65 (3★, 20 vidas)  entropia 0.11  51 passos/s
+passo    92160  treino +2.63  guloso +2.65 (3★, 20 vidas)  entropia 0.13  55 passos/s
+passo   122880  treino +2.65  guloso +2.65 (3★, 20 vidas)  entropia 0.20  56 passos/s
+passo   153600  treino +2.36  guloso +2.65 (3★, 20 vidas)  entropia 0.16  55 passos/s
+passo   184320  treino +2.57  guloso +2.65 (3★, 20 vidas)  entropia 0.19  53 passos/s
+passo   215040  treino +2.59  guloso +2.65 (3★, 20 vidas)  entropia 0.16  51 passos/s
+passo   245760  treino +2.46  guloso +2.64 (3★, 20 vidas)  entropia 0.13  50 passos/s
+passo   276480  treino +2.65  guloso +2.65 (3★, 20 vidas)  entropia 0.16  49 passos/s
+janela/tres_estrelas final: 0.925 (vitórias 1.000)
+CUDA: True  → C:\Users\W10\MonsterVale-IA\.claude\worktrees\m6-inicio-97faff\resultados\treinos\c3_f4
