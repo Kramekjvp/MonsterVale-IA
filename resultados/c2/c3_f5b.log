@@ -1,0 +1,13 @@
+tempo de referência medido: 630.8 s
+ambiente do treino: decidir_por_ouro, pontos {'ganho_ouro_parada': 0, 'max_pontos_ouro': 6, 'intervalo_min_ouro': 120}
+passo    30720  treino +2.37  guloso +2.65 (3★, 20 vidas)  entropia 0.15  96 passos/s
+passo    61440  treino +2.53  guloso +2.65 (3★, 20 vidas)  entropia 0.12  95 passos/s
+passo    92160  treino +2.47  guloso +2.65 (3★, 20 vidas)  entropia 0.14  95 passos/s
+passo   122880  treino +2.56  guloso +2.65 (3★, 20 vidas)  entropia 0.11  95 passos/s
+passo   153600  treino +2.65  guloso +2.65 (3★, 20 vidas)  entropia 0.10  94 passos/s
+passo   184320  treino +2.53  guloso +2.65 (3★, 20 vidas)  entropia 0.11  94 passos/s
+passo   215040  treino +2.64  guloso +2.65 (3★, 20 vidas)  entropia 0.10  93 passos/s
+passo   245760  treino +2.60  guloso +2.65 (3★, 20 vidas)  entropia 0.10  93 passos/s
+passo   276480  treino +2.65  guloso +2.65 (3★, 20 vidas)  entropia 0.09  93 passos/s
+janela/tres_estrelas final: 0.985 (vitórias 1.000)
+CUDA: True  → C:\Users\W10\MonsterVale-IA\.claude\worktrees\m6-inicio-97faff\resultados\treinos\c3_f5b

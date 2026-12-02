@@ -60,3 +60,14 @@ Os arquivos pequenos estão em `resultados/d/level_01/`; a demonstração (`melh
 ## Testes
 
 `testes/test_plano_busca.py` (formato, mutações válidas e sem efeito colateral) e `testes/test_busca.py` (repetição determinística, pendentes, busca minúscula nunca piora, plano exportado repete, demonstração dentro da máscara). Lentos: busca em paralelo igual à serial e `test_busca_godot.py` (o Godot repete o melhor plano de uma busca curta na F1).
+
+## Busca → clonar → PPO na F1 (2026-12-02)
+
+A rede clonada do plano de 2,385 min (`resultados/d/level_01_clonada.pt`) jogava o plano na gulosa, mas a sorteada só fazia 40% de 3★: uma ação um pouco diferente e a defesa sem folga cedia. O PPO partindo dela (300 mil passos, entropia 0,01, recompensa de tempo 0,1 e bônus de partida perfeita 0,25, portão de 95% de 3★ e 20 vidas) herdou o modo denso de pontos (1/200/15) da config da rede e corrigiu a fragilidade sem perder o tempo:
+
+| | Gulosa | Sorteada (100 partidas) |
+|---|---|---|
+| Rede C2 (clonar humano + PPO) | 3,74 min, 20 vidas | 99% 3★, 3,75 min |
+| **Busca → clonar → PPO** | **2,45 min, 20 vidas** | 99% vitórias, 99% 3★, 19,8 vidas, 2,47 min |
+
+São −34,6% de tempo. O Godot repetiu a partida gulosa: venceu em 2,447 min com 20 vidas, sem nenhum clique falho. Ela é 4 s mais lenta que o plano da busca, preço da robustez. Arquivos em `resultados/d/` (`level_01_rede.*`, `captura_f1_ppo.json`); rede e vídeo no D:.

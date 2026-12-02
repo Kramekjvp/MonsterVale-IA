@@ -65,3 +65,16 @@ O `recorded_player.gd` anota `_started[n]` um quadro DEPOIS da chamada. Chamada 
 direto; chamada com a onda anterior ainda em campo usa `_started[n-1] + started_at(n) - started_at(n-1)`. Por isso
 `salvar_relatorio` desloca o `started_at` das ondas sobrepostas (−1/60 s por elo da cadeia) e ajusta o `time` das
 ações de cada onda para compensar. Coberto por `testes/test_repeticao_godot.py` (lento, usa o Godot de verdade).
+
+## Resultados C3 nas Fases 2 a 5 (PPO C3 a partir das redes M8, sem demonstrações)
+
+| Fase | M8 / referência | C3 (gulosa) | Sorteada 3★ | Conferido no Godot |
+|---|---|---|---|---|
+| F2 | — | 4,31 min, 20 vidas (−23%) | passa | sim |
+| F3 | — | 5,58 min (−12%) | passa | sim |
+| F4 | — | 9,92 min, 20 vidas (−2,9%) | passa | sim |
+| F5 | 10,68 min, 19 vidas | **10,21 min, 20 vidas (−4,4%)** | 92% (ref. 89%) | sim, 10,21 min, 20 vidas |
+
+A F5 precisou de duas rodadas. A destilação mais apertada (128 partidas, KL-alvo 5e-5) só perdia 5 pp de 3★. O primeiro PPO (300 mil passos) terminou com a gulosa perfeita, mas a sorteada em 80% de 3★, abaixo do portão, e a curva ainda subia. Um segundo PPO partindo da rede final (`c3_f5b`, semente 2) passou no portão.
+
+A F1 foi além com a etapa D (busca → clonar → PPO): 2,45 min. Veja o doc 16.
