@@ -82,3 +82,16 @@ Pergunta: trocar a prioridade de alvo das unidades (`first`, `last`, `strongest`
 - **Demonstração**: a rede não tem a ação de prioridade, então `melhor_demo.pt` não existe para um plano com prioridade (a busca avisa e apaga sobras de um melhor anterior). Clonar e PPO só se o melhor plano não usa prioridade, ou depois do passo 2 do plano (tipo de ação 9 e canal de prioridade no grid).
 
 Por que não o `melhor_plano.json`: o relatório do ambiente não registra o clique, e o jogador gravado o ignoraria. O `melhor_plano_busca.json` (a semente de outra busca) registra os cliques, então a busca retoma de onde parou.
+
+## Busca nas F2–F5 (2026-12-02, semente 0, 3 processos, 60 min por fase, sem prioridade)
+
+Partindo da partida gulosa da rede de cada fase. O Godot repetiu os quatro planos: vitória com 20 vidas e nenhum clique falho (`resultados/d/captura_busca_f2_f5.json`).
+
+| Fase | Rede (C3) | Busca | Ganho | Avaliações |
+|---|---|---|---|---|
+| F2 | 4,31 min | **3,49 min** | −19% | 4414 |
+| F3 | 5,59 min | **2,97 min** | −47% | 3515 |
+| F4 | 9,92 min | **5,17 min** | −48% | 1018 |
+| F5 | 10,21 min | **6,86 min** | −33% | 1263 |
+
+F4 e F5 têm partidas longas e tiveram só ~1000 avaliações: ainda há margem com mais tempo. Os arquivos estão em `resultados/d/level_0N/`.
