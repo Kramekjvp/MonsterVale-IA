@@ -1,0 +1,211 @@
+{
+ "level": "level_01",
+ "actions": [
+  {
+   "time": 5.599999999999985,
+   "action": "place",
+   "unit": "archer",
+   "cell": [
+    6,
+    5
+   ],
+   "level": 1,
+   "gold_after": 0,
+   "wave": 1
+  },
+  {
+   "time": 5.599999999999985,
+   "action": "upgrade",
+   "unit": "archer",
+   "cell": [
+    6,
+    5
+   ],
+   "level": 2,
+   "gold_after": 0,
+   "wave": 1
+  },
+  {
+   "time": 35.6833333333326,
+   "action": "place",
+   "unit": "archer",
+   "cell": [
+    5,
+    5
+   ],
+   "level": 1,
+   "gold_after": 0,
+   "wave": 3
+  },
+  {
+   "time": 46.283333333332074,
+   "action": "upgrade",
+   "unit": "archer",
+   "cell": [
+    5,
+    5
+   ],
+   "level": 2,
+   "gold_after": 0,
+   "wave": 4
+  },
+  {
+   "time": 68.23333333333078,
+   "action": "place",
+   "unit": "archer",
+   "cell": [
+    4,
+    5
+   ],
+   "level": 1,
+   "gold_after": 0,
+   "wave": 7
+  },
+  {
+   "time": 71.63333333333058,
+   "action": "upgrade",
+   "unit": "archer",
+   "cell": [
+    4,
+    5
+   ],
+   "level": 2,
+   "gold_after": 0,
+   "wave": 7
+  },
+  {
+   "time": 104.79999999999536,
+   "action": "upgrade",
+   "unit": "archer",
+   "cell": [
+    4,
+    5
+   ],
+   "level": 3,
+   "gold_after": 0,
+   "wave": 11
+  },
+  {
+   "time": 106.88333333332858,
+   "action": "upgrade",
+   "unit": "archer",
+   "cell": [
+    6,
+    5
+   ],
+   "level": 3,
+   "gold_after": 0,
+   "wave": 11
+  },
+  {
+   "time": 116.81666666666135,
+   "action": "upgrade",
+   "unit": "archer",
+   "cell": [
+    5,
+    5
+   ],
+   "level": 3,
+   "gold_after": 0,
+   "wave": 11
+  },
+  {
+   "time": 132.17384501951432,
+   "action": "place",
+   "unit": "archer",
+   "cell": [
+    1,
+    5
+   ],
+   "level": 1,
+   "gold_after": 0,
+   "wave": 12
+  },
+  {
+   "time": 132.17384501951432,
+   "action": "upgrade",
+   "unit": "archer",
+   "cell": [
+    1,
+    5
+   ],
+   "level": 2,
+   "gold_after": 0,
+   "wave": 12
+  },
+  {
+   "time": 139.25717835285326,
+   "action": "upgrade",
+   "unit": "archer",
+   "cell": [
+    1,
+    5
+   ],
+   "level": 3,
+   "gold_after": 0,
+   "wave": 12
+  }
+ ],
+ "waves": [
+  {
+   "number": 1,
+   "started_at": 0.0,
+   "cleared_at": 1000.0
+  },
+  {
+   "number": 2,
+   "started_at": 12.733333333333546,
+   "cleared_at": 1012.7333333333336
+  },
+  {
+   "number": 3,
+   "started_at": 30.58333333333288,
+   "cleared_at": 1030.5833333333328
+  },
+  {
+   "number": 4,
+   "started_at": 31.08333333333288,
+   "cleared_at": 1031.0833333333328
+  },
+  {
+   "number": 5,
+   "started_at": 46.98333333333198,
+   "cleared_at": 1046.983333333332
+  },
+  {
+   "number": 6,
+   "started_at": 59.28333333333129,
+   "cleared_at": 1059.2833333333313
+  },
+  {
+   "number": 7,
+   "started_at": 65.58333333333093,
+   "cleared_at": 1065.583333333331
+  },
+  {
+   "number": 8,
+   "started_at": 75.48333333333036,
+   "cleared_at": 1075.4833333333304
+  },
+  {
+   "number": 9,
+   "started_at": 84.78333333332984,
+   "cleared_at": 1084.78333333333
+  },
+  {
+   "number": 10,
+   "started_at": 92.79999999999605,
+   "cleared_at": 1092.799999999996
+  },
+  {
+   "number": 11,
+   "started_at": 104.79999999999536,
+   "cleared_at": 1104.7999999999954
+  },
+  {
+   "number": 12,
+   "started_at": 121.55717835284368,
+   "cleared_at": 1121.5571783528437
+  }
+ ]
+}

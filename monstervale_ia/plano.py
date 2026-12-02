@@ -74,10 +74,14 @@ def decompor(plano: dict, ctx: Contexto) -> tuple[list[dict], list[float | None]
             "cell": (int(r["cell"][0]), int(r["cell"][1])), "level": int(r.get("level", 1)),
         })
     atrasos: list[float | None] = [None] * (ctx.total_ondas + 1)
+    # Campo limpo = nenhuma onda anterior ainda em campo (o MAIOR cleared_at das ondas 1..n-1; None = infinito):
+    # com ondas sobrepostas a n-1 pode terminar antes de uma mais antiga.
+    limpeza = 0.0
     for n in range(2, min(len(ondas), ctx.total_ondas) + 1):
-        anterior = ondas[n - 2]["cleared_at"]
+        c = ondas[n - 2]["cleared_at"]
+        limpeza = float("inf") if c is None or limpeza == float("inf") else max(limpeza, float(c))
         inicio, inicio_anterior = float(ondas[n - 1]["started_at"]), float(ondas[n - 2]["started_at"])
-        if anterior is None or inicio < float(anterior):
+        if inicio < limpeza:
             atrasos[n] = max(inicio - inicio_anterior, 0.0)
     return _ordenar(acoes), atrasos
 

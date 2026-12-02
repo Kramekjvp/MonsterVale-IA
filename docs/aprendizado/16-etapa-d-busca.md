@@ -47,7 +47,7 @@ godot --headless --path jogo -s ../ferramentas/capturar_partidas.gd -- ../saida.
 | Tempo da busca | Partida (min) |
 |---|---|
 | 0 (gulosa da rede) | 3,743 |
-| 1 min | 2,98 |
+| 1 min | 3,26 |
 | 3 min | 2,64 |
 | 7 min | 2,42 |
 | 11 min | 2,385 |

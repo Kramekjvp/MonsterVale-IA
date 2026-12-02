@@ -308,9 +308,14 @@ def buscar(
         canonico, resultado = exportar(fase, plano, parametros, saida)
         if nota_de(resultado) != nota:
             raise AssertionError(f"a repetição com gravação mudou a nota: {nota_de(resultado)} != {nota}")
-        if nota_de(repetir_plano(fase, canonico, parametros).resultado) == nota:
+        repetido = repetir_plano(fase, canonico, parametros).resultado
+        if nota_de(repetido) == nota:
             plano = canonico  # tempos reais: repete idêntico, e é o que a busca passa a mutar
+        else:  # não deveria acontecer; se acontecer, o arquivo exportado é o plano que de fato dá a nota
+            (saida / "melhor_plano_busca.json").write_text(json.dumps(plano, indent=1), encoding="utf-8")
+            repetido = resultado
         estado["melhor"] = (_chave(nota, plano), plano, resultado)
+        estado["pendentes"] = repetido.pendentes
         escritor.writerow([f"{time.monotonic() - inicio:.1f}", estado["avaliacoes"], estado["rodada"], origem,
                            json.dumps(nota), int(resultado.estado == "won"), resultado.estrelas, resultado.vidas,
                            f"{resultado.quadros / 3600:.4f}", resultado.ouro, len(plano["actions"])])
@@ -366,7 +371,8 @@ def buscar(
         "vidas": resultado.vidas, "minutos_de_jogo": resultado.quadros / 3600, "ouro": resultado.ouro,
         "avaliacoes": estado["avaliacoes"], "rodadas": estado["rodada"], "segundos": segundos,
         "avaliacoes_por_minuto": estado["avaliacoes"] / max(segundos / 60.0, 1e-9),
-        "resultado": asdict(resultado),
+        "pendentes": estado["pendentes"],  # do plano exportado (o canônico), que é o que se repete
+        "resultado": {**asdict(resultado), "pendentes": estado["pendentes"]},
     }
     (saida / "resumo.json").write_text(json.dumps(resumo, indent=1), encoding="utf-8")
     return resumo

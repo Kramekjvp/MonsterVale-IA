@@ -157,3 +157,74 @@ def test_permitida_igual_a_mascara_do_ambiente():
         _, _, term, trunc, _ = env.step(acao)
         if term or trunc:
             break
+
+
+# --- Etapa D, correção: ondas sobrepostas e nota lexicográfica -------------------------------------------
+
+REF_SOBREPOSTO = RAIZ / "testes" / "referencias" / "sobreposto.json"
+MELHOR_BUSCA = RAIZ / "resultados" / "d" / "level_01" / "melhor_plano_busca.json"
+
+
+def _resultado(**kw):
+    from monstervale_ia.busca import Resultado
+    base = dict(estado="won", estrelas=3, vidas=20, quadros=1000, ouro=100, ondas=10, aplicadas=10, pendentes=0)
+    base.update(kw)
+    return Resultado(**base)
+
+
+def test_nota_de_ordem_lexicografica():
+    def nota(**kw):
+        return nota_de(_resultado(**kw))
+
+    assert nota() > nota(estado="lost")
+    assert nota(estrelas=3) > nota(estrelas=2, vidas=20, quadros=1)
+    assert nota(vidas=20) > nota(vidas=19, quadros=1)
+    assert nota(quadros=900) > nota(quadros=1000, ouro=10**6)
+    assert nota(ouro=101) > nota(ouro=100)
+
+
+def test_decompor_ondas_sobrepostas_le_o_maior_cleared_at():
+    ctx = Contexto.de_fase(FASE)
+    ondas = [
+        {"started_at": 0.0, "cleared_at": 100.0},  # onda 1 ainda em campo
+        {"started_at": 10.0, "cleared_at": 30.0},  # onda 2 termina antes da 1
+        {"started_at": 40.0, "cleared_at": None},  # onda 3 começa com a onda 1 em campo
+    ]
+    _, atrasos = decompor({"waves": ondas, "actions": []}, ctx)
+    assert atrasos[3] == 30.0  # sobreposta: não é campo limpo
+
+
+def _conferir_idempotencia(plano, ctx):
+    rep = repetir_plano(FASE, plano, gravar_relatorio=True)
+    n0 = nota_de(rep.resultado)
+    assert nota_de(repetir_plano(FASE, rep.relatorio).resultado) == n0
+    acoes, atrasos = decompor(rep.relatorio, ctx)
+    refeito = compor(FASE, acoes, atrasos, ctx)
+    assert nota_de(repetir_plano(FASE, refeito).resultado) == n0
+
+
+def test_idempotencia_plano_sobreposto():
+    ctx = Contexto.de_fase(FASE)
+    _conferir_idempotencia(json.loads(REF_SOBREPOSTO.read_text(encoding="utf-8")), ctx)
+
+
+def test_idempotencia_melhor_plano_mutado():
+    ctx = Contexto.de_fase(FASE)
+    rng = np.random.default_rng(7)
+    p = json.loads(MELHOR_BUSCA.read_text(encoding="utf-8"))
+    for _ in range(4):
+        p = mutar(p, rng, ctx)
+    _conferir_idempotencia(p, ctx)
+
+
+@pytest.mark.lento
+def test_canonico_nunca_difere_em_60_planos_mutados():
+    ctx = Contexto.de_fase(FASE)
+    bases = [json.loads(p.read_text(encoding="utf-8")) for p in (GULOSA, MELHOR_BUSCA)]
+    rng = np.random.default_rng(123)
+    for k in range(60):
+        p = bases[k % 2]
+        for _ in range(int(rng.integers(1, 9))):
+            p = mutar(p, rng, ctx)
+        rep = repetir_plano(FASE, p, gravar_relatorio=True)
+        assert nota_de(repetir_plano(FASE, rep.relatorio).resultado) == nota_de(rep.resultado), k
