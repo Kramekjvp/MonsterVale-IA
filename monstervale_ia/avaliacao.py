@@ -49,11 +49,44 @@ def perturbar_fase(fase: dict, semente: int, tempo: float = 0.10, monstros: int 
     return nova
 
 
+# Parâmetros dos pontos de parada por ouro (C3) e seus padrões no ambiente. Só os diferentes do padrão são gravados.
+PADRAO_PONTOS = {"ganho_ouro_parada": 0, "max_pontos_ouro": 6, "intervalo_min_ouro": 120}
+
+
+def so_pontos_diferentes(pontos: dict | None) -> dict:
+    """Mantém só as chaves conhecidas cujo valor difere do padrão (``None`` também sai): {} = ambiente como antes."""
+    return {k: int(v) for k, v in (pontos or {}).items() if k in PADRAO_PONTOS and v is not None and int(v) != PADRAO_PONTOS[k]}
+
+
+def adicionar_flags_pontos(parser) -> None:
+    """Flags dos pontos de parada por ouro (todas ``None`` quando não dadas), iguais em todas as ferramentas."""
+    parser.add_argument("--ganho-ouro-parada", type=int, default=None, metavar="X",
+                        help=f"C3 denso: também para quando o ouro sobe >= X (padrão do ambiente: {PADRAO_PONTOS['ganho_ouro_parada']})")
+    parser.add_argument("--max-pontos-ouro", type=int, default=None, metavar="N",
+                        help=f"C3: máximo de paradas por onda (padrão do ambiente: {PADRAO_PONTOS['max_pontos_ouro']})")
+    parser.add_argument("--intervalo-min-ouro", type=int, default=None, metavar="Q",
+                        help=f"C3: quadros mínimos entre paradas (padrão do ambiente: {PADRAO_PONTOS['intervalo_min_ouro']})")
+    parser.add_argument("--config-pontos", type=Path, default=None, metavar="CAMINHO",
+                        help="config.json da busca (etapa D): lê dele os 3 parâmetros; as flags acima mandam sobre ele")
+
+
+def pontos_dos_argumentos(args) -> dict:
+    """Pontos pedidos na linha de comando: flags > ``--config-pontos``. Só o que foi dado ({} = nada)."""
+    dados = {}
+    if getattr(args, "config_pontos", None) is not None:
+        lido = json.loads(Path(args.config_pontos).read_text(encoding="utf-8"))
+        dados = {k: lido["parametros"][k] for k in PADRAO_PONTOS if k in lido.get("parametros", {})}
+    for k in PADRAO_PONTOS:
+        if getattr(args, k, None) is not None:
+            dados[k] = getattr(args, k)
+    return {k: int(v) for k, v in dados.items()}
+
+
 def ambiente(
     fase: str, perturbacao: int | None = None, gravar: bool = False, decidir_no_surgimento: bool = False,
-    decidir_por_ouro: bool = False,
+    decidir_por_ouro: bool = False, pontos: dict | None = None,
 ) -> AmbienteMonstervale:
-    opcoes = {"decidir_por_ouro": True} if decidir_por_ouro else {}  # desligado: o ambiente fica como antes
+    opcoes = {"decidir_por_ouro": True, **so_pontos_diferentes(pontos)} if decidir_por_ouro else {}  # desligado: como antes
     env = AmbienteMonstervale(fase, gravar=gravar, decidir_no_surgimento=decidir_no_surgimento, **opcoes)
     if perturbacao is not None:
         env._dados_fase = perturbar_fase(carregar_fase(fase), perturbacao)
@@ -102,9 +135,10 @@ CABECALHO = (
 
 
 def _uma(args) -> dict:
-    fase, fabrica, semente, perturbacao, decidir, por_ouro = args
+    fase, fabrica, semente, perturbacao, decidir, por_ouro, pontos = args
     return jogar(
-        ambiente(fase, perturbacao, decidir_no_surgimento=decidir, decidir_por_ouro=por_ouro), fabrica(), semente)
+        ambiente(fase, perturbacao, decidir_no_surgimento=decidir, decidir_por_ouro=por_ouro, pontos=pontos),
+        fabrica(), semente)
 
 
 def avaliar(
@@ -116,6 +150,7 @@ def avaliar(
     processos: int = 1,
     decidir_no_surgimento: bool = False,
     decidir_por_ouro: bool = False,
+    pontos: dict | None = None,
 ) -> Resultado:
     """Joga uma partida por (semente, perturbação) e resume.
 
@@ -123,7 +158,7 @@ def avaliar(
     Sem `perturbacoes`, usa o jogo original. Com `decidir_no_surgimento`, o ambiente é o da etapa C2; com `decidir_por_ouro` também, o da C3.
     """
     perturbacoes = perturbacoes or [None]
-    tarefas = [(fase, fabrica, s, p, decidir_no_surgimento, decidir_por_ouro) for p in perturbacoes for s in sementes]
+    tarefas = [(fase, fabrica, s, p, decidir_no_surgimento, decidir_por_ouro, pontos) for p in perturbacoes for s in sementes]
     if processos > 1:
         with ProcessPoolExecutor(processos) as pool:
             resumos = list(pool.map(_uma, tarefas))

@@ -36,6 +36,7 @@ import numpy as np
 
 from monstervale_ia.agentes import jogar
 from monstervale_ia.ambiente import TIPOS_POR_CELULA, AmbienteMonstervale, Recompensas
+from monstervale_ia.avaliacao import adicionar_flags_pontos, pontos_dos_argumentos, so_pontos_diferentes
 
 RAIZ = Path(__file__).resolve().parent.parent
 
@@ -73,6 +74,7 @@ def verificar_rede_inicial(rede_pt: str, decidir_no_surgimento: bool) -> None:
 
 def _jogar_gulosa(
     rede, fase: str, recompensas: Recompensas, decidir_no_surgimento: bool = False, decidir_por_ouro: bool = False,
+    pontos: dict | None = None,
 ) -> dict:
     from monstervale_ia.ppo import escolher  # aqui dentro: o topo do script roda nos filhos (spawn), sem torch
 
@@ -81,27 +83,28 @@ def _jogar_gulosa(
     def agir(env: AmbienteMonstervale, rng: np.random.Generator) -> int:
         return escolher(rede, env._observacao(), env.action_masks(), True, rng)
 
-    opcoes = {"decidir_por_ouro": True} if decidir_por_ouro else {}  # desligado: o ambiente fica como antes
+    opcoes = {"decidir_por_ouro": True, **so_pontos_diferentes(pontos)} if decidir_por_ouro else {}  # desligado: o ambiente fica como antes
     return jogar(
         AmbienteMonstervale(fase, recompensas=recompensas, decidir_no_surgimento=decidir_no_surgimento, **opcoes), agir, 0)
 
 
 def medir_tempo_referencia(
     rede_pt: str, fase: str, decidir_no_surgimento: bool = False, decidir_por_ouro: bool = False,
+    pontos: dict | None = None,
 ) -> float:
     """Duração (segundos de jogo) da partida gulosa da rede salva: quadros / 60 (no mesmo modo do treino)."""
     from monstervale_ia.agente_rede import carregar_rede
 
     rede = carregar_rede(rede_pt, fase)
-    return _jogar_gulosa(rede, fase, Recompensas(), decidir_no_surgimento, decidir_por_ouro)["quadro"] / 60.0
+    return _jogar_gulosa(rede, fase, Recompensas(), decidir_no_surgimento, decidir_por_ouro, pontos)["quadro"] / 60.0
 
 
 def avaliar_gulosa(
     rede, passo: int, fase: str, recompensas: Recompensas = Recompensas(), decidir_no_surgimento: bool = False,
-    decidir_por_ouro: bool = False,
+    decidir_por_ouro: bool = False, pontos: dict | None = None,
 ) -> dict:
     """Uma partida gulosa (determinística) com a rede atual, com as mesmas recompensas e o mesmo modo do treino."""
-    r = _jogar_gulosa(rede, fase, recompensas, decidir_no_surgimento, decidir_por_ouro)
+    r = _jogar_gulosa(rede, fase, recompensas, decidir_no_surgimento, decidir_por_ouro, pontos)
     rede.train()
     minutos = r["quadro"] / 3600.0
     return {
@@ -124,11 +127,12 @@ def ler_ambiente(pasta: Path) -> dict:
                 "max_instantaneos": int(dados.get("max_instantaneos", 16)),
                 "recompensas": dict(dados.get("recompensas", {})),
                 "decidir_no_surgimento": bool(dados.get("decidir_no_surgimento", False)),
-                "decidir_por_ouro": bool(dados.get("decidir_por_ouro", False))}
+                "decidir_por_ouro": bool(dados.get("decidir_por_ouro", False)),
+                **so_pontos_diferentes(dados)}
     fase = (pasta / "fase.txt").read_text(encoding="utf-8").strip()
     return {"fase": fase, "bloqueio": (), "fracao_bloqueio": 0.0,
             "inicio_tardio": 0.0, "onda_inicio_tardio": 9, "max_instantaneos": 16, "recompensas": {},
-            "decidir_no_surgimento": False, "decidir_por_ouro": False}
+            "decidir_no_surgimento": False, "decidir_por_ouro": False}  # sem pontos: padrão do ambiente
 
 
 def opcoes_do_ambiente(ambiente: dict) -> dict:
@@ -140,6 +144,7 @@ def opcoes_do_ambiente(ambiente: dict) -> dict:
         opcoes["decidir_no_surgimento"] = True
     if ambiente.get("decidir_por_ouro"):  # desligado: a fábrica fica como antes
         opcoes["decidir_por_ouro"] = True
+        opcoes.update(so_pontos_diferentes(ambiente))  # só os diferentes do padrão
     if ambiente.get("inicio_tardio", 0.0) > 0:  # desligado: a fábrica fica como antes
         opcoes.update({k: ambiente[k] for k in ("inicio_tardio", "onda_inicio_tardio", "max_instantaneos")})
     return opcoes
@@ -215,6 +220,7 @@ def principal() -> None:
     parser.add_argument("--decidir-por-ouro", action="store_true",
                         help="etapa C3: com --decidir-no-surgimento, a onda também para no meio quando o ouro passa a"
                              " pagar uma ação (a rede C2 serve sem mudança). Fica gravado em ambiente.json")
+    adicionar_flags_pontos(parser)
     parser.add_argument("--demos", default=None, metavar="CAMINHO",
                         help="arquivo de imitacao.salvar_demos usado como demonstrações (no lugar das partidas humanas)"
                              " quando --imitacao-coef > 0")
@@ -237,6 +243,10 @@ def principal() -> None:
                          " ou de --tempo-referencia")
         if args.decidir_por_ouro and not args.decidir_no_surgimento:
             parser.error("--decidir-por-ouro exige --decidir-no-surgimento")
+        pontos = pontos_dos_argumentos(args)
+        if pontos and not args.decidir_por_ouro:
+            parser.error("--ganho-ouro-parada, --max-pontos-ouro, --intervalo-min-ouro e --config-pontos"
+                         " exigem --decidir-por-ouro")
         if args.partir_de:
             verificar_rede_inicial(args.partir_de, args.decidir_no_surgimento)
         recompensas = Recompensas()
@@ -244,7 +254,7 @@ def principal() -> None:
             referencia = args.tempo_referencia
             if args.peso_tempo > 0 and referencia <= 0:
                 referencia = medir_tempo_referencia(
-                    args.partir_de, args.fase, args.decidir_no_surgimento, args.decidir_por_ouro)
+                    args.partir_de, args.fase, args.decidir_no_surgimento, args.decidir_por_ouro, so_pontos_diferentes(pontos))
                 print(f"tempo de referência medido: {referencia:.1f} s")
             recompensas = Recompensas(tempo=args.peso_tempo, tempo_referencia=referencia, perfeita=args.bonus_perfeita)
         chave_melhor, portao_melhor = escolher_chave_e_portao(
@@ -259,6 +269,7 @@ def principal() -> None:
             ambiente["decidir_no_surgimento"] = True
         if args.decidir_por_ouro:  # idem; o agente_rede.por_ouro_da_rede lê daqui quando o .pt não diz
             ambiente["decidir_por_ouro"] = True
+            ambiente.update(so_pontos_diferentes(pontos))  # só quando diferentes do padrão
         if recompensas != Recompensas():  # só grava quando diferente do padrão
             ambiente["recompensas"] = recompensas_para_salvar(recompensas)
         (pasta / "ambiente.json").write_text(
@@ -283,7 +294,8 @@ def principal() -> None:
         avaliacao=functools.partial(avaliar_gulosa, fase=args.fase,
                                     recompensas=Recompensas(**ambiente.get("recompensas", {})),
                                     decidir_no_surgimento=ambiente.get("decidir_no_surgimento", False),
-                                    decidir_por_ouro=ambiente.get("decidir_por_ouro", False)),
+                                    decidir_por_ouro=ambiente.get("decidir_por_ouro", False),
+                                    pontos=so_pontos_diferentes(ambiente)),
         retomar=args.retomar,
     )
     for h in historico:

@@ -737,16 +737,19 @@ def destilar(
     return historico
 
 
-def _opcoes_c3(decidir_por_ouro: bool) -> dict:
-    return {"decidir_por_ouro": True} if decidir_por_ouro else {}  # desligado: o ambiente fica como antes
+def _opcoes_c3(decidir_por_ouro: bool, pontos: dict | None = None) -> dict:
+    if not decidir_por_ouro:
+        return {}  # desligado: o ambiente fica como antes
+    from monstervale_ia.avaliacao import so_pontos_diferentes
+    return {"decidir_por_ouro": True, **so_pontos_diferentes(pontos)}
 
 
-def jogar_sorteada(rede, fase: str, sementes, decidir_por_ouro: bool = False) -> dict:
+def jogar_sorteada(rede, fase: str, sementes, decidir_por_ouro: bool = False, pontos: dict | None = None) -> dict:
     """Partidas SORTEADAS da rede (no modo da própria rede; C3 com ``decidir_por_ouro``), uma por semente: resumo agregado."""
     rede.eval()
     rs = []
     for sem in sementes:
-        env = AmbienteMonstervale(fase, decidir_no_surgimento=rede.acoes_globais == 2, **_opcoes_c3(decidir_por_ouro))
+        env = AmbienteMonstervale(fase, decidir_no_surgimento=rede.acoes_globais == 2, **_opcoes_c3(decidir_por_ouro, pontos))
         rs.append(jogar(env, lambda e, rng: escolher(rede, e._observacao(), e.action_masks(), False, rng), sem))
     n = len(rs)
     return {
@@ -758,11 +761,11 @@ def jogar_sorteada(rede, fase: str, sementes, decidir_por_ouro: bool = False) ->
     }
 
 
-def jogar_gulosa(rede, fase: str, decidir_por_ouro: bool = False) -> dict:
+def jogar_gulosa(rede, fase: str, decidir_por_ouro: bool = False, pontos: dict | None = None) -> dict:
     """Uma partida gulosa (determinística) da rede: resultado e ações por tipo."""
     rede.eval()
     env = AmbienteMonstervale(fase, decidir_no_surgimento=rede.acoes_globais == 2,  # modo da rede (C2)
-                              **_opcoes_c3(decidir_por_ouro))
+                              **_opcoes_c3(decidir_por_ouro, pontos))
 
     def agir(e: AmbienteMonstervale, rng: np.random.Generator) -> int:
         return escolher(rede, e._observacao(), e.action_masks(), True, rng)

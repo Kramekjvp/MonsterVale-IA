@@ -19,11 +19,14 @@ from dataclasses import asdict
 from pathlib import Path
 
 from monstervale_ia.agente_rede import (
-    comparar_com_humano, criterio_dominada, exportar_partida_gulosa, modo_da_rede, por_ouro_da_rede, robustez_gulosa,
+    comparar_com_humano, criterio_dominada, exportar_partida_gulosa, modo_da_rede, por_ouro_da_rede, pontos_da_rede,
+    robustez_gulosa,
 )
 from monstervale_ia.agentes import heuristico
 from monstervale_ia.dados_jogo import carregar_fase
-from monstervale_ia.avaliacao import CABECALHO, Resultado, avaliar, veredito_etapa_c
+from monstervale_ia.avaliacao import (
+    CABECALHO, Resultado, adicionar_flags_pontos, avaliar, pontos_dos_argumentos, veredito_etapa_c,
+)
 
 
 def _linha_comparacao(rotulo: str, r: dict) -> str:
@@ -67,16 +70,19 @@ def secao_etapa_c(referencia: dict, gulosa: Resultado, sorteada: Resultado, vere
 
 def avaliar_rede(
     caminho: Path, fase: str, processos: int, saida: Path, referencia: Path | None = None,
-    decidir_por_ouro: bool | None = None,
+    decidir_por_ouro: bool | None = None, pontos: dict | None = None,
 ) -> dict:
     saida.mkdir(parents=True, exist_ok=True)
-    gulosa, sorteada, veredito = criterio_dominada(caminho, fase, processos, decidir_por_ouro=decidir_por_ouro)
-    perturbada = robustez_gulosa(caminho, fase, processos, decidir_por_ouro=decidir_por_ouro)
+    gulosa, sorteada, veredito = criterio_dominada(
+        caminho, fase, processos, decidir_por_ouro=decidir_por_ouro, pontos=pontos)
+    perturbada = robustez_gulosa(caminho, fase, processos, decidir_por_ouro=decidir_por_ouro, pontos=pontos)
     heur = avaliar(fase, "heurístico", heuristico, [0])
     comparacao = comparar_com_humano(gulosa, fase)
     modo = modo_da_rede(caminho)
     por_ouro = por_ouro_da_rede(caminho, decidir_por_ouro)
-    partida = exportar_partida_gulosa(caminho, fase, saida / "partida_gulosa.json", decidir_por_ouro=por_ouro)
+    pontos_usados = pontos_da_rede(caminho, pontos) if por_ouro else {}
+    partida = exportar_partida_gulosa(
+        caminho, fase, saida / "partida_gulosa.json", decidir_por_ouro=por_ouro, pontos=pontos_usados)
 
     linhas = [
         f"# Avaliação de {caminho.name} em {fase}",
@@ -117,6 +123,7 @@ def avaliar_rede(
         "gulosa": asdict(gulosa), "sorteada": asdict(sorteada), "gulosa_perturbada": asdict(perturbada),
         "heuristico": asdict(heur), "comparacao_humano": comparacao, "modo_decidir_no_surgimento": modo,
         "modo_decidir_por_ouro": por_ouro,
+        "pontos_ouro": pontos_usados,
     }
     if etapa_c is not None:
         dados["etapa_c"] = etapa_c
@@ -135,7 +142,9 @@ if __name__ == "__main__":
     parser.add_argument("--referencia", type=Path, default=None, help="avaliacao.json anterior (etapa C)")
     parser.add_argument("--decidir-por-ouro", action="store_true", default=None,
                         help="força o modo C3 (senão vem da config do .pt ou do ambiente.json ao lado dele)")
+    adicionar_flags_pontos(parser)
     args = parser.parse_args()
     saida = args.saida or args.rede.parent
-    avaliar_rede(args.rede, args.fase, args.processos, saida, args.referencia, args.decidir_por_ouro)
+    avaliar_rede(args.rede, args.fase, args.processos, saida, args.referencia, args.decidir_por_ouro,
+                 pontos_dos_argumentos(args))
     print((saida / "avaliacao.md").read_text(encoding="utf-8"))

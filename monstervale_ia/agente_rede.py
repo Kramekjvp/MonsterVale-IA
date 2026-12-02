@@ -19,7 +19,7 @@ import torch
 
 from monstervale_ia.agentes import Agente, jogar
 from monstervale_ia.ambiente import TIPOS_POR_CELULA, AmbienteMonstervale
-from monstervale_ia.avaliacao import Resultado, ambiente, avaliar, melhor_humano
+from monstervale_ia.avaliacao import PADRAO_PONTOS, Resultado, ambiente, avaliar, melhor_humano, so_pontos_diferentes
 from monstervale_ia.ppo import criar_rede, escolher
 from monstervale_ia.rede import RedePolitica
 
@@ -63,6 +63,27 @@ def por_ouro_da_rede(caminho: str | Path, explicito: bool | None = None) -> bool
     return False
 
 
+def pontos_da_rede(caminho: str | Path, explicito: dict | None = None) -> dict:
+    """Parâmetros dos pontos de parada por ouro (``ganho_ouro_parada``, ``max_pontos_ouro``, ``intervalo_min_ouro``).
+
+    Resolução chave a chave, como em ``por_ouro_da_rede``: o ``explicito`` (flags; chave ``None`` = não dada) manda;
+    senão a config gravada no .pt; senão o ``ambiente.json`` ao lado do arquivo; senão o padrão do ambiente.
+    Devolve só o que difere do padrão ({} = ambiente como antes).
+    """
+    dados = torch.load(caminho, map_location="cpu", weights_only=False)
+    fontes = [{k: v for k, v in (explicito or {}).items() if v is not None}, dados.get("config", {})]
+    ambiente_json = Path(caminho).parent / "ambiente.json"
+    if ambiente_json.exists():
+        fontes.append(json.loads(ambiente_json.read_text(encoding="utf-8")))
+    final = {}
+    for chave in PADRAO_PONTOS:
+        for fonte in fontes:
+            if chave in fonte:
+                final[chave] = fonte[chave]
+                break
+    return so_pontos_diferentes(final)
+
+
 def carregar_rede(caminho: str | Path, fase: str) -> RedePolitica:
     """Recria a rede a partir do arquivo salvo no treino (CPU, modo de avaliação)."""
     dados = torch.load(caminho, map_location="cpu", weights_only=False)
@@ -104,17 +125,18 @@ class Veredito:
 
 def criterio_dominada(
     caminho: str | Path, fase: str, processos: int = 1, sementes: list[int] | None = None,
-    decidir_por_ouro: bool | None = None,
+    decidir_por_ouro: bool | None = None, pontos: dict | None = None,
 ) -> tuple[Resultado, Resultado, Veredito]:
     """Devolve (gulosa, sorteada, veredito). A gulosa joga a semente 0 (é determinística)."""
     modo = modo_da_rede(caminho)
     ouro = por_ouro_da_rede(caminho, decidir_por_ouro)
+    pts = pontos_da_rede(caminho, pontos) if ouro else {}
     gulosa = avaliar(fase, "rede gulosa", fabrica_agente(caminho, fase, True), [0], decidir_no_surgimento=modo,
-                     decidir_por_ouro=ouro)
+                     decidir_por_ouro=ouro, pontos=pts)
     sorteada = avaliar(
         fase, "rede sorteada", fabrica_agente(caminho, fase, False),
         SEMENTES_SORTEADA if sementes is None else sementes, processos=processos, decidir_no_surgimento=modo,
-        decidir_por_ouro=ouro,
+        decidir_por_ouro=ouro, pontos=pts,
     )
     gulosa_ok = gulosa.tres_estrelas == 1.0
     veredito = Veredito(gulosa_ok and sorteada.tres_estrelas >= MINIMO_TRES_ESTRELAS, gulosa_ok, sorteada.tres_estrelas)
@@ -123,12 +145,14 @@ def criterio_dominada(
 
 def robustez_gulosa(
     caminho: str | Path, fase: str, processos: int = 1, perturbacoes: list[int] | None = None,
-    decidir_por_ouro: bool | None = None,
+    decidir_por_ouro: bool | None = None, pontos: dict | None = None,
 ) -> Resultado:
+    ouro = por_ouro_da_rede(caminho, decidir_por_ouro)
     return avaliar(
         fase, "rede gulosa, perturbada", fabrica_agente(caminho, fase, True), [0],
         PERTURBACOES if perturbacoes is None else perturbacoes, processos=processos,
-        decidir_no_surgimento=modo_da_rede(caminho), decidir_por_ouro=por_ouro_da_rede(caminho, decidir_por_ouro),
+        decidir_no_surgimento=modo_da_rede(caminho), decidir_por_ouro=ouro,
+        pontos=pontos_da_rede(caminho, pontos) if ouro else {},
     )
 
 
@@ -144,13 +168,15 @@ def comparar_com_humano(gulosa: Resultado, fase: str) -> dict | None:
 
 def exportar_partida_gulosa(
     caminho: str | Path, fase: str, destino: Path, agente: Agente | None = None, decidir_por_ouro: bool | None = None,
+    pontos: dict | None = None,
 ) -> Path:
     """Joga a gulosa gravando e salva a partida no formato do jogo (para o M7 assistir no Godot).
 
     No modo C2 as chamadas do meio da onda saem com o tempo real da simulação (as ondas se sobrepõem).
     ``agente`` (só para testes) troca a rede por uma política fabricada, no modo da rede.
     """
-    env = ambiente(fase, gravar=True, decidir_no_surgimento=modo_da_rede(caminho),
-                   decidir_por_ouro=por_ouro_da_rede(caminho, decidir_por_ouro))
+    ouro = por_ouro_da_rede(caminho, decidir_por_ouro)
+    env = ambiente(fase, gravar=True, decidir_no_surgimento=modo_da_rede(caminho), decidir_por_ouro=ouro,
+                   pontos=pontos_da_rede(caminho, pontos) if ouro else {})
     jogar(env, agente or criar_agente(str(caminho), fase, True), 0)
     return env.salvar_relatorio(destino)
