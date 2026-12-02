@@ -1,0 +1,62 @@
+# Etapa D: busca direta no simulador
+
+**Resultado na Fase 1:** em 20 min com 4 processos, a busca partiu da gulosa da rede (3,74 min, 20 vidas, 3★) e chegou a **2,385 min, 20 vidas, 3★** (−36%). O Godot repetiu o plano: `won`, 20 vidas, ouro 92, 8586 quadros, exatamente como o ambiente, sem clique falho. A busca fez ~150 avaliações por minuto (2995 em 20 min). O piso teórico da F1 (soma dos surgimentos) é 110 s = 1,83 min.
+
+## O que é
+
+Em vez de treinar uma rede para descobrir uma boa partida, **procuramos a partida diretamente**. Um *plano* é o próprio JSON das partidas humanas e dos relatórios: `actions` (onda, instante, ação, classe, célula) e `waves` (`started_at`, `cleared_at`). Um otimizador muda o plano, repete a partida no simulador e mede o resultado. O melhor plano vira uma demonstração para clonar na rede e passar por PPO (a receita que levou a F1 de 7,36 para 3,74 min).
+
+## Por que funciona num simulador determinístico
+
+- A mesma entrada dá **exatamente** a mesma partida. A nota de um plano não tem ruído: uma melhora medida uma vez é uma melhora de verdade, e a busca pode ser gulosa, sem médias de várias partidas.
+- Não há recompensa moldada. O critério é lexicográfico: venceu, estrelas, vidas, −tempo, ouro final (e, só no último desempate, o plano com menos ações). Quem perde é comparado por ondas iniciadas e vidas.
+- Cada avaliação custa cerca de 1 s (dominado pela simulação), o que é barato perto de um treino de PPO. As avaliações são independentes e rodam em paralelo.
+
+A desvantagem: o plano vale para UMA fase e UMA partida (sem sorteios). Ele não generaliza sozinho; é a clonagem e o PPO que passam o conhecimento para a rede.
+
+## Repetição do plano (`monstervale_ia/busca.py`, `repetir_plano`)
+
+É a `imitacao.demonstracao_humana_c3` com pontos de decisão densos (`ganho_ouro_parada=1`, `max_pontos_ouro=200`, `intervalo_min_ouro=15`, em `PARAMETROS_PADRAO`; ficam em `config.json` e **a rede tem que jogar com os mesmos valores**) e duas generalizações:
+
+- cada ação é aplicada no 1º ponto de decisão em que o instante relativo à chamada da onda dela já passou e a máscara permite; senão fica pendente. Com o campo limpo o tempo não passa até a próxima chamada, então todas as ações da onda corrente já valem;
+- a chamada da onda n+1 com a onda n em campo só acontece no 1º ponto de decisão depois do atraso planejado; sem atraso ("campo limpo"), espera a onda acabar e chama na hora.
+
+Ação inválida vira pendente e não quebra nada. A repetição é determinística (testado, inclusive demonstração e observações). `_permitida` evita montar a máscara inteira a cada decisão e é testada contra `action_masks()`.
+
+## Mutações (`monstervale_ia/plano.py`, todas puras)
+
+O plano é decomposto em `acoes` (onda, instante relativo, ação, classe, célula) e `atrasos` (instante da chamada de cada onda, ou `None` = campo limpo). Mutações: mover o instante de uma ação (±Δ, para a onda vizinha ou o fim da anterior), trocar a célula de um colocar (vizinha ou qualquer; leva junto as melhorias e o dispensar do mesmo ocupante), trocar a classe, inserir colocar/melhorar/dispensar, remover (um colocar leva a cadeia dele), mudar o instante da chamada de uma onda (mais cedo, mais tarde, "no campo limpo") e trocar a ordem de duas ações.
+
+Invariantes (`_normalizar`): colocar só em célula construível e livre naquele ponto da sequência, de classe liberada na fase; melhorar só em célula ocupada com nível < 3; dispensar só em célula ocupada. Se a mutação sorteada não cabe, tenta outra; no fim devolve o plano igual. O ouro não entra: o plano que precisa de mais ouro do que há só deixa ações pendentes.
+
+## Busca (`buscar`, `ferramentas/otimizar_plano.py`)
+
+**Busca local (1+λ) com reinícios.** A cada rodada: λ vizinhos do plano atual (1 a 4 mutações empilhadas), avaliados em paralelo (`multiprocessing`, spawn); o melhor vira o atual se não for pior (movimento lateral permitido, para andar em platôs). Sem melhora por `paciencia` rodadas, reinicia de um ótimo local guardado ou de uma semente, com perturbação de 4 a 8 mutações. Por que não recozimento ou feixe: a avaliação é exata e barata em lote, então um lote de vizinhos por rodada aproveita bem os processos, e os reinícios cobrem o que o recozimento daria (fugir de ótimos locais) com um código bem menor. Com semente fixa e número de avaliações fixo, o resultado se repete (testado).
+
+A cada melhora, o plano é regravado a partir da repetição (os tempos viram os reais; repetir esse plano dá a mesma nota, testado) e saem os arquivos: `melhor_plano.json` (formato do Godot, com os ajustes de `salvar_relatorio`), `melhor_plano_busca.json` (tempos reais, serve de semente para outra busca), `melhor_demo.pt`, `historico.csv`, `config.json`, `resumo.json`.
+
+```bash
+uv run python ferramentas/otimizar_plano.py level_01 --sementes resultados/c2/level_01_partida_gulosa.json --minutos 20 --processos 4 --saida D:/monstervale_tmp/d_f1 --semente 0
+# o Godot repete o plano (os caminhos são relativos a jogo/):
+godot --headless --path jogo -s ../ferramentas/capturar_partidas.gd -- ../saida.json ../pasta_com_o_plano
+# clonar: ferramentas/clonar_demo.py ORIGEM.pt --demos melhor_demo.pt --fase level_01 --saida NOVA.pt --decidir-por-ouro
+```
+
+## Resultado na F1 (semente 0, 4 processos, 20 min)
+
+| Tempo da busca | Partida (min) |
+|---|---|
+| 0 (gulosa da rede) | 3,743 |
+| 1 min | 2,98 |
+| 3 min | 2,64 |
+| 7 min | 2,42 |
+| 11 min | 2,385 |
+| 20 min | 2,385 |
+
+O plano achado usa só arqueiros numa fileira (células (6,5), (5,5), (4,5), (1,5)), melhora todos até o nível 3 e **sobrepõe quase todas as ondas** (chama a onda n+1 de 6 a 18 s depois da n). A gulosa da rede nunca chamava cedo (Etapa C: chamar cedo ao acaso perdia vidas). A busca descobriu em que momentos a defesa aguenta. A partida cai 36% mas ainda fica a 0,55 min do piso teórico; vale rodar mais tempo, com outras sementes (`--semente`) e com as partidas humanas.
+
+Os arquivos pequenos estão em `resultados/d/level_01/`; a demonstração (`melhor_demo.pt`, 2 MB) ficou no D:.
+
+## Testes
+
+`testes/test_plano_busca.py` (formato, mutações válidas e sem efeito colateral) e `testes/test_busca.py` (repetição determinística, pendentes, busca minúscula nunca piora, plano exportado repete, demonstração dentro da máscara). Lentos: busca em paralelo igual à serial e `test_busca_godot.py` (o Godot repete o melhor plano de uma busca curta na F1).
