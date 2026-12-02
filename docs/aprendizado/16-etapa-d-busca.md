@@ -71,3 +71,14 @@ A rede clonada do plano de 2,385 min (`resultados/d/level_01_clonada.pt`) jogava
 | **Busca → clonar → PPO** | **2,45 min, 20 vidas** | 99% vitórias, 99% 3★, 19,8 vidas, 2,47 min |
 
 São −34,6% de tempo. O Godot repetiu a partida gulosa: venceu em 2,447 min com 20 vidas, sem nenhum clique falho. Ela é 4 s mais lenta que o plano da busca, preço da robustez. Arquivos em `resultados/d/` (`level_01_rede.*`, `captura_f1_ppo.json`); rede e vídeo no D:.
+
+## Prioridade de ataque na busca (passo 1 do teste pedido pelo Kramek)
+
+Pergunta: trocar a prioridade de alvo das unidades (`first`, `last`, `strongest`, `closest`, em ciclo, `cycle_priority`) acelera a partida? A rede sempre usa `first`; a busca pode testar sem mexer na rede.
+
+- **No plano**: nova ação `priority` (uma por clique do ciclo), com o mesmo esquema de tempo das outras (instante relativo à chamada da onda). Não gasta ouro nem tempo, então a repetição (`repetir_plano`) a aplica direto na simulação no primeiro ponto de decisão em que o instante já passou e há unidade na célula; sem unidade ela fica pendente, como as outras ações inválidas.
+- **Mutação `trocar_prioridade`** (peso 8 de 103): insere um ciclo de 1 a 3 cliques numa unidade que existe naquele instante, ou remove um ciclo existente. Está ligada por padrão e se desliga com `--sem-prioridade` em `ferramentas/otimizar_plano.py` (sem ela o sorteio é idêntico ao de antes, então dá para comparar as duas buscas com a mesma semente). Planos sem prioridade dão exatamente a mesma nota de antes.
+- **Repetição no Godot**: o recorded_player do jogo não conhece a ação, então um plano com prioridade não pode usar o `melhor_plano.json`. Em vez dele a busca grava `melhor_roteiro.json`, um roteiro de quadros absolutos no formato de entrada de `ferramentas/executar_roteiro.gd` (ações do ambiente mais os cliques, na ordem em que aconteceram). Isso funciona porque o ambiente age antes de avançar o quadro, igual ao roteiro. O teste lento `testes/test_busca_prioridade.py` roda esse roteiro no Godot e exige impressões digitais idênticas às do Python em todos os quadros.
+- **Demonstração**: a rede não tem a ação de prioridade, então `melhor_demo.pt` não existe para um plano com prioridade (a busca avisa e apaga sobras de um melhor anterior). Clonar e PPO só se o melhor plano não usa prioridade, ou depois do passo 2 do plano (tipo de ação 9 e canal de prioridade no grid).
+
+Por que não o `melhor_plano.json`: o relatório do ambiente não registra o clique, e o jogador gravado o ignoraria. O `melhor_plano_busca.json` (a semente de outra busca) registra os cliques, então a busca retoma de onde parou.

@@ -21,6 +21,7 @@ import functools
 import json
 import multiprocessing
 import time
+import warnings
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -63,6 +64,8 @@ class Repeticao:
     demo: Demonstracao | None = None
     relatorio: dict | None = None  # JSON da partida com os tempos reais (não ajustados para o Godot)
     env: AmbienteMonstervale | None = None  # com gravar_relatorio: ``env.salvar_relatorio`` grava o JSON do Godot
+    roteiro: list[list] | None = None  # com gravar_roteiro: o roteiro de ``roteiro.py`` (quadros absolutos)
+    prioridades: int = 0  # cliques de prioridade feitos
 
 
 def nota_de(r: Resultado) -> tuple:
@@ -113,9 +116,38 @@ def _indice(a: dict) -> int:
     return indice_acao(TIPO_MELHORAR if a["acao"] == "upgrade" else len(CLASSES) + 1, x, y)
 
 
+def _ciclar_prioridade(env: AmbienteMonstervale, humano, cliques: list) -> None:
+    humano.trocar_prioridade()
+    cliques.append((len(env.historico), env.quadro, humano.celula[0], humano.celula[1]))
+    if env.relatorio is not None:  # o ambiente não gera esse evento: registra como as outras ações
+        sim = env.sim
+        env.relatorio.acoes.append({
+            "time": sim.tempo, "action": "priority", "unit": humano.tipo, "cell": [humano.celula[0], humano.celula[1]],
+            "level": humano.nivel, "gold_after": sim.ouro, "wave": sim.ondas_iniciadas()})
+
+
+def _roteiro_da_partida(env: AmbienteMonstervale, cliques: list[tuple[int, int, int, int]]) -> list[list]:
+    """O histórico do ambiente (quadros absolutos) com os cliques de prioridade nos lugares em que foram feitos.
+
+    O roteiro aplica, em cada quadro, as ações na ordem da lista e só então avança 1/60 s; o ambiente também
+    age antes de avançar, então o quadro do ambiente é o do roteiro.
+    """
+    base = env.historico_como_roteiro()  # sem os "esperar": uma linha para cada ação que não é esperar
+    posicoes = [i for i, (_, acao) in enumerate(env.historico) if acao != ACAO_ESPERAR]
+    assert len(base) == len(posicoes)
+    roteiro, c = [], 0
+    for posicao, acao in zip(posicoes, base):
+        while c < len(cliques) and cliques[c][0] <= posicao:
+            roteiro.append([cliques[c][1], "priority", cliques[c][2], cliques[c][3]])
+            c += 1
+        roteiro.append(acao)
+    roteiro.extend([q, "priority", x, y] for _, q, x, y in cliques[c:])
+    return roteiro
+
+
 def repetir_plano(
     fase: str, plano: dict, parametros: dict | None = None, semente: int = 0, gravar_demo: bool = False,
-    gravar_relatorio: bool = False, env: AmbienteMonstervale | None = None,
+    gravar_relatorio: bool = False, env: AmbienteMonstervale | None = None, gravar_roteiro: bool = False,
 ) -> Repeticao:
     """Repete o plano no ambiente C3 com pontos densos. Determinística: o mesmo plano dá a mesma partida.
 
@@ -127,6 +159,13 @@ def repetir_plano(
       atraso planejado (``plano.atrasos[n+1]``); com ``None`` ela espera o campo limpo e então chama na hora.
     Com ``gravar_demo`` devolve a ``Demonstracao`` (cada passo: observação, máscara, ação); com
     ``gravar_relatorio`` devolve o JSON da partida e o ambiente, que sabe gravar o formato do Godot.
+
+    A ação ``priority`` (um clique do ``cycle_priority``) não é uma ação do ambiente: é aplicada direto na
+    simulação, no mesmo esquema de tempo das outras (instante relativo à chamada da onda; sem unidade na célula
+    ela fica pendente). Não gasta ouro nem tempo, então não cria ponto de decisão. O relatório do ambiente não
+    a conhece, por isso ela é acrescentada a ele; e o recorded_player do jogo não a repete: com ``gravar_roteiro``
+    a partida sai como roteiro de quadros absolutos (``executar_roteiro.gd``), que repete exatamente.
+    A demonstração (``gravar_demo``) NÃO serve para um plano com prioridade: a rede não tem essa ação.
     """
     ctx = _contexto(fase)
     acoes, atrasos = decompor(plano, ctx)
@@ -136,6 +175,7 @@ def repetir_plano(
     sim = env.sim
     grids, globais, mascaras, passos, recompensas = [], [], [], [], []
     feitas = chamadas = proximo = 0
+    cliques: list[tuple[int, int, int, int]] = []  # (ações do histórico antes, quadro, x, y) de cada prioridade
     pendentes: list[dict] = []
     quadro_da_onda = [0]  # quadro em que a repetição chamou cada onda; [n] vale para a onda n
     meio_de_onda = terminou = False
@@ -163,6 +203,14 @@ def repetir_plano(
             proximo += 1
         restantes = []
         for a in pendentes:
+            if a["acao"] == "priority":
+                humano = None if terminou or sim.estado != "playing" or not vencida(a) else sim.humano_em(a["cell"])
+                if humano is not None:
+                    _ciclar_prioridade(env, humano, cliques)
+                    feitas += 1
+                else:
+                    restantes.append(a)
+                continue
             indice = _indice(a)
             if not terminou and vencida(a) and _permitida(env, indice):
                 passo(indice)
@@ -198,7 +246,8 @@ def repetir_plano(
             resultado_humano=sim.estado, estrelas_humano=resultado.estrelas, vidas_humano=sim.vidas,
             quadros=env.quadro)
     relatorio = copy.deepcopy(env.relatorio.como_dict()) if gravar_relatorio else None
-    return Repeticao(resultado, demo, relatorio, env if gravar_relatorio else None)
+    roteiro = _roteiro_da_partida(env, cliques) if gravar_roteiro else None
+    return Repeticao(resultado, demo, relatorio, env if gravar_relatorio else None, roteiro, len(cliques))
 
 
 # --- Avaliação em paralelo ---------------------------------------------------------------------------------
@@ -256,28 +305,45 @@ def _chave(nota: tuple, plano: dict) -> tuple:
     return nota + (-len(plano["actions"]),)  # a nota, e por último o plano mais enxuto
 
 
-def _vizinho(plano: dict, rng: np.random.Generator, ctx: Contexto, forca: int | None = None) -> dict:
+def _vizinho(plano: dict, rng: np.random.Generator, ctx: Contexto, forca: int | None = None,
+             prioridade: bool = True) -> dict:
     n = forca if forca is not None else 1 + min(int(rng.geometric(0.5)) - 1, 3)
     for _ in range(n):
-        plano = mutar(plano, rng, ctx)
+        plano = mutar(plano, rng, ctx, prioridade=prioridade)
     return plano
 
 
 def exportar(fase: str, plano: dict, parametros: dict, saida: Path) -> tuple[dict, Resultado]:
     """Grava ``melhor_plano.json`` (formato do Godot), ``melhor_plano_busca.json`` (tempos reais, a semente
-    para uma nova busca) e ``melhor_demo.pt``. Devolve o plano canônico (o relatório real) e o resultado."""
-    rep = repetir_plano(fase, plano, parametros, gravar_demo=True, gravar_relatorio=True)
+    para uma nova busca) e ``melhor_demo.pt``. Devolve o plano canônico (o relatório real) e o resultado.
+
+    Plano COM prioridade: o recorded_player do jogo e a rede não têm essa ação. Então não grava
+    ``melhor_plano.json`` (que repetiria outra partida) nem ``melhor_demo.pt`` (avisa); grava
+    ``melhor_roteiro.json``, no formato de entrada de ``executar_roteiro.gd``, que repete a partida exata."""
+    rep = repetir_plano(fase, plano, parametros, gravar_demo=True, gravar_relatorio=True, gravar_roteiro=True)
     saida.mkdir(parents=True, exist_ok=True)
-    rep.env.salvar_relatorio(saida / "melhor_plano.json")
     (saida / "melhor_plano_busca.json").write_text(json.dumps(rep.relatorio, indent=1), encoding="utf-8")
-    salvar_demos([rep.demo], saida / "melhor_demo.pt")
+    for nome in ("melhor_plano.json", "melhor_demo.pt", "melhor_roteiro.json"):
+        (saida / nome).unlink(missing_ok=True)  # sobras de um melhor anterior de outro tipo
+    if rep.prioridades == 0:
+        rep.env.salvar_relatorio(saida / "melhor_plano.json")
+        salvar_demos([rep.demo], saida / "melhor_demo.pt")
+    else:
+        roteiro = {"melhor_roteiro": {
+            "level": fase, "frames": rep.resultado.quadros + 60, "actions": rep.roteiro,
+            "esperado": {"estado": rep.resultado.estado, "vidas": rep.resultado.vidas, "ouro": rep.resultado.ouro,
+                         "quadros": rep.resultado.quadros}}}
+        (saida / "melhor_roteiro.json").write_text(json.dumps(roteiro), encoding="utf-8")
+        warnings.warn(f"o melhor plano usa prioridade ({rep.prioridades} cliques): gravei melhor_roteiro.json "
+                      "(executar_roteiro.gd) e não gravei melhor_plano.json nem melhor_demo.pt "
+                      "(a rede e o recorded_player não têm a ação)", stacklevel=2)
     return rep.relatorio, rep.resultado
 
 
 def buscar(
     fase: str, sementes: list[dict], saida: Path | str, minutos: float, processos: int = 1, semente: int = 0,
     parametros: dict | None = None, lote: int | None = None, paciencia: int = 20,
-    max_avaliacoes: int | None = None, mostrar=print,
+    max_avaliacoes: int | None = None, mostrar=print, prioridade: bool = True,
 ) -> dict:
     """Busca local com reinícios (ver o texto do módulo). Orçamento: ``minutos`` ou ``max_avaliacoes``."""
     parametros = dict(parametros or PARAMETROS_PADRAO)
@@ -291,6 +357,7 @@ def buscar(
     (saida / "config.json").write_text(json.dumps({
         "fase": fase, "parametros": parametros, "decidir_no_surgimento": True, "decidir_por_ouro": True,
         "semente": semente, "minutos": minutos, "processos": processos, "lote": lote, "paciencia": paciencia,
+        "prioridade": prioridade,
     }, indent=1), encoding="utf-8")
     for i, s in enumerate(sementes):
         erros = validar_plano(s, ctx)
@@ -339,7 +406,7 @@ def buscar(
 
         while not acabou():
             estado["rodada"] += 1
-            candidatos = [_vizinho(atual, rng, ctx) for _ in range(lote)]
+            candidatos = [_vizinho(atual, rng, ctx, prioridade=prioridade) for _ in range(lote)]
             notas = avaliador.avaliar(candidatos)
             estado["avaliacoes"] += len(candidatos)
             chaves = [_chave(n, c) for n, c in zip(notas, candidatos)]
@@ -356,7 +423,7 @@ def buscar(
                 arquivo_de_otimos.append((chave_atual, atual))
                 base = arquivo_de_otimos[int(rng.integers(min(len(arquivo_de_otimos), 5)))][1] if rng.random() < 0.7 \
                     else estado["melhor"][1]
-                atual = _vizinho(base, rng, ctx, forca=int(rng.integers(4, 9)))
+                atual = _vizinho(base, rng, ctx, forca=int(rng.integers(4, 9)), prioridade=prioridade)
                 chave_atual = _chave(avaliador.avaliar([atual])[0], atual)
                 estado["avaliacoes"] += 1
                 sem_melhora = 0
@@ -371,6 +438,7 @@ def buscar(
         "vidas": resultado.vidas, "minutos_de_jogo": resultado.quadros / 3600, "ouro": resultado.ouro,
         "avaliacoes": estado["avaliacoes"], "rodadas": estado["rodada"], "segundos": segundos,
         "avaliacoes_por_minuto": estado["avaliacoes"] / max(segundos / 60.0, 1e-9),
+        "prioridade": prioridade, "cliques_prioridade": sum(a["action"] == "priority" for a in plano["actions"]),
         "pendentes": estado["pendentes"],  # do plano exportado (o canônico), que é o que se repete
         "resultado": {**asdict(resultado), "pendentes": estado["pendentes"]},
     }

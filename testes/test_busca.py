@@ -12,11 +12,15 @@ from monstervale_ia.busca import (
     PARAMETROS_PADRAO,
     avaliar_planos,
     buscar,
+    exportar,
     nota_de,
     repetir_plano,
 )
+from monstervale_ia.dados_jogo import carregar_catalogo, carregar_fase
 from monstervale_ia.imitacao import carregar_demos
 from monstervale_ia.plano import Contexto, compor, decompor, mutar, validar_plano
+from monstervale_ia.roteiro import executar
+from monstervale_ia.simulacao import Simulacao
 
 RAIZ = Path(__file__).resolve().parent.parent
 GULOSA = RAIZ / "resultados" / "c2" / "level_01_partida_gulosa.json"
@@ -100,7 +104,8 @@ def test_avaliar_planos_em_paralelo_igual_ao_serial(semente):
 def test_busca_minuscula_nunca_piora_e_grava_tudo(tmp_path, semente):
     saida = tmp_path / "busca"
     inicial = nota_de(repetir_plano(FASE, semente).resultado)
-    r = buscar(FASE, [semente], saida, minutos=5.0, processos=1, semente=1, max_avaliacoes=8, lote=4)
+    r = buscar(FASE, [semente], saida, minutos=5.0, processos=1, semente=1, max_avaliacoes=8, lote=4,
+               prioridade=False)
     assert r["nota"] >= inicial
     assert r["avaliacoes"] >= 8
     for nome in ("melhor_plano.json", "melhor_demo.pt", "historico.csv", "config.json"):
@@ -121,8 +126,8 @@ def test_busca_minuscula_nunca_piora_e_grava_tudo(tmp_path, semente):
 
 @pytest.mark.lento
 def test_busca_com_mesma_semente_e_avaliacoes_repete(tmp_path, semente):
-    a = buscar(FASE, [semente], tmp_path / "a", minutos=5.0, processos=2, semente=5, max_avaliacoes=18, lote=6)
-    b = buscar(FASE, [semente], tmp_path / "b", minutos=5.0, processos=2, semente=5, max_avaliacoes=18, lote=6)
+    a = buscar(FASE, [semente], tmp_path / "a", minutos=5.0, processos=2, semente=5, max_avaliacoes=18, lote=6, prioridade=False)
+    b = buscar(FASE, [semente], tmp_path / "b", minutos=5.0, processos=2, semente=5, max_avaliacoes=18, lote=6, prioridade=False)
     assert a["nota"] == b["nota"]
 
     def sem_data(pasta):
@@ -228,3 +233,100 @@ def test_canonico_nunca_difere_em_60_planos_mutados():
             p = mutar(p, rng, ctx)
         rep = repetir_plano(FASE, p, gravar_relatorio=True)
         assert nota_de(repetir_plano(FASE, rep.relatorio).resultado) == nota_de(rep.resultado), k
+
+
+# --- Prioridade de ataque ----------------------------------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def plano_com_prioridade(semente):
+    ctx = Contexto.de_fase(FASE)
+    rng = np.random.default_rng(5)
+    plano = compor(FASE, *decompor(semente, ctx), ctx)
+    for _ in range(40):
+        plano = mutar(plano, rng, ctx, nome="trocar_prioridade")
+    assert any(a["action"] == "priority" for a in plano["actions"])
+    return plano
+
+
+def _cliques(plano):
+    return sum(a["action"] == "priority" for a in plano["actions"])
+
+
+def test_semente_sem_prioridade_continua_dando_a_mesma_nota(semente):
+    r = repetir_plano(FASE, semente, gravar_roteiro=True).resultado
+    assert (r.estado, r.estrelas, r.vidas, r.ouro, r.quadros, r.pendentes) == ("won", 3, 20, 121, 13474, 0)
+    assert repetir_plano(FASE, semente).prioridades == 0
+
+
+def test_plano_com_prioridade_repete_igual_e_aplica_todos_os_cliques(plano_com_prioridade):
+    a = repetir_plano(FASE, plano_com_prioridade, gravar_roteiro=True)
+    b = repetir_plano(FASE, plano_com_prioridade, gravar_roteiro=True)
+    assert a.resultado == b.resultado and a.roteiro == b.roteiro
+    assert a.prioridades == _cliques(plano_com_prioridade) > 0
+    assert a.resultado.pendentes == 0
+    # a prioridade muda a partida de verdade (senão o teste não prova nada)
+    sem = [x for x in plano_com_prioridade["actions"] if x["action"] != "priority"]
+    base = repetir_plano(FASE, {**plano_com_prioridade, "actions": sem}).resultado
+    assert (base.vidas, base.quadros, base.ouro) != (a.resultado.vidas, a.resultado.quadros, a.resultado.ouro)
+
+
+def test_relatorio_com_prioridade_e_idempotente(plano_com_prioridade):
+    rep = repetir_plano(FASE, plano_com_prioridade, gravar_relatorio=True)
+    assert validar_plano(rep.relatorio, Contexto.de_fase(FASE)) == []
+    assert _cliques(rep.relatorio) == rep.prioridades
+    de_novo = repetir_plano(FASE, rep.relatorio, gravar_relatorio=True)
+    assert de_novo.resultado == rep.resultado
+    assert de_novo.relatorio["actions"] == rep.relatorio["actions"]
+
+
+def test_roteiro_do_plano_repete_a_partida_no_simulador(plano_com_prioridade):
+    rep = repetir_plano(FASE, plano_com_prioridade, gravar_roteiro=True)
+    catalogo = carregar_catalogo()
+    sim = Simulacao(catalogo, carregar_fase(FASE))
+    sim.registrar_eventos = False
+    obtido = executar(sim, rep.roteiro, sorted(catalogo["monsters"]), rep.resultado.quadros + 60)
+    assert all(obtido["results"])  # nenhuma ação do roteiro falha
+    assert (sim.estado, sim.vidas, sim.ouro) == (rep.resultado.estado, rep.resultado.vidas, rep.resultado.ouro)
+    assert obtido["prints"][-1][0] == rep.resultado.quadros - 1
+    assert [a[1] for a in rep.roteiro].count("priority") == rep.prioridades
+
+
+def test_prioridade_sem_unidade_na_celula_fica_pendente(semente):
+    ctx = Contexto.de_fase(FASE)
+    plano = compor(FASE, *decompor(semente, ctx), ctx)
+    livre = next(c for c in ctx.construiveis if all(list(c) != a["cell"] for a in plano["actions"]))
+    plano["actions"].append({"time": 0.0, "action": "priority", "unit": "archer", "cell": list(livre), "level": 1,
+                             "gold_after": 0, "wave": 0})
+    r = repetir_plano(FASE, plano)
+    assert r.resultado.pendentes == 1 and r.prioridades == 0
+    base = repetir_plano(FASE, semente).resultado
+    assert (r.resultado.vidas, r.resultado.quadros, r.resultado.ouro) == (base.vidas, base.quadros, base.ouro)
+
+
+def test_exportar_plano_com_prioridade_grava_roteiro_e_pula_a_demo(tmp_path, plano_com_prioridade):
+    saida = tmp_path / "e"
+    with pytest.warns(UserWarning, match="prioridade"):
+        canonico, resultado = exportar(FASE, plano_com_prioridade, PARAMETROS_PADRAO, saida)
+    assert (saida / "melhor_roteiro.json").exists() and (saida / "melhor_plano_busca.json").exists()
+    assert not (saida / "melhor_plano.json").exists() and not (saida / "melhor_demo.pt").exists()
+    roteiro = json.loads((saida / "melhor_roteiro.json").read_text(encoding="utf-8"))["melhor_roteiro"]
+    assert roteiro["level"] == FASE and roteiro["esperado"]["vidas"] == resultado.vidas
+    assert nota_de(repetir_plano(FASE, canonico).resultado) == nota_de(resultado)
+
+
+def test_exportar_plano_sem_prioridade_continua_no_formato_do_jogo(tmp_path, semente):
+    saida = tmp_path / "e"
+    saida.mkdir()
+    (saida / "melhor_roteiro.json").write_text("{}", encoding="utf-8")  # sobra de um melhor anterior
+    exportar(FASE, semente, PARAMETROS_PADRAO, saida)
+    assert (saida / "melhor_plano.json").exists() and (saida / "melhor_demo.pt").exists()
+    assert not (saida / "melhor_roteiro.json").exists()
+
+
+def test_busca_sem_prioridade_nunca_usa_prioridade(tmp_path, semente):
+    r = buscar(FASE, [semente], tmp_path / "b", minutos=5.0, processos=1, semente=2, max_avaliacoes=24, lote=4,
+               prioridade=False, mostrar=lambda *_: None)
+    assert r["cliques_prioridade"] == 0 and r["prioridade"] is False
+    config = json.loads((tmp_path / "b" / "config.json").read_text(encoding="utf-8"))
+    assert config["prioridade"] is False

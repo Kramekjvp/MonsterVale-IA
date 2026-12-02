@@ -22,7 +22,7 @@ pytestmark = [
 
 def test_godot_repete_o_melhor_plano_da_busca(tmp_path):
     semente = json.loads(GULOSA.read_text(encoding="utf-8"))
-    r = buscar("level_01", [semente], tmp_path / "busca", minutos=10.0, processos=1, semente=3, max_avaliacoes=16, lote=4,
+    r = buscar("level_01", [semente], tmp_path / "busca", minutos=10.0, processos=1, semente=3, max_avaliacoes=16, lote=4, prioridade=False,
                mostrar=lambda *_: None)
     assert r["estado"] == "won"
     partidas = tmp_path / "partidas"

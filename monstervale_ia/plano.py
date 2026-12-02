@@ -12,7 +12,8 @@ Um plano é o mesmo JSON das partidas humanas e dos relatórios: ``actions`` (``
 
 Invariantes que toda mutação mantém (conferidas por ``_normalizar``): colocar só em célula construível e livre
 naquele ponto da sequência, de uma classe liberada na fase; melhorar só em célula ocupada com nível < 3;
-dispensar só em célula ocupada. Se a mutação sorteada não cabe, ela devolve o plano igual (nunca um inválido).
+dispensar só em célula ocupada; ciclar a prioridade só em célula ocupada (cada ação ``priority`` é UM clique do
+``cycle_priority`` do jogo: first → last → strongest → closest → first). Se a mutação sorteada não cabe, ela devolve o plano igual (nunca um inválido).
 A repetição (``busca.repetir_plano``) ainda pode deixar ações pendentes (ouro, limite por construção); isso é
 normal e não quebra nada.
 """
@@ -30,7 +31,7 @@ from monstervale_ia.dados_jogo import carregar_fase
 from monstervale_ia.humano import NIVEL_MAXIMO
 from monstervale_ia.mapa import Mapa
 
-ACOES = ("place", "upgrade", "dismiss")
+ACOES = ("place", "upgrade", "dismiss", "priority")
 INFINITO = 1000.0  # "duração" de onda usada ao montar o JSON de um plano (ver ``compor``)
 FIM_DA_ONDA = 1.0e3  # ``rel`` de uma ação "no fim da onda anterior" (vira campo limpo na repetição)
 ATRASO_MAXIMO = 900.0
@@ -110,8 +111,9 @@ def _normalizar(acoes: list[dict], ctx: Contexto) -> list[dict] | None:
                 if ocupante[1] >= NIVEL_MAXIMO:
                     return None
                 ocupante[1] += 1
-            else:
+            elif a["acao"] == "dismiss":
                 del ocupacao[celula]
+            # "priority": só precisa da célula ocupada; o nível não muda
             a["unit"] = ocupante[0]
         a["level"] = ocupacao[celula][1] if celula in ocupacao else a["level"]
         saida.append(a)
@@ -281,7 +283,7 @@ def _ocupacao_antes(acoes: list[dict], onda: int, rel: float) -> dict:
         elif a["cell"] in ocupacao:
             if a["acao"] == "upgrade":
                 ocupacao[a["cell"]][1] += 1
-            else:
+            elif a["acao"] == "dismiss":
                 del ocupacao[a["cell"]]
     return ocupacao
 
@@ -320,6 +322,30 @@ def _trocar_ordem(acoes, atrasos, rng, ctx):
     return acoes, atrasos
 
 
+def _grupo_de_cliques(acoes: list[dict], i: int) -> set[int]:
+    """Índices dos cliques de prioridade do mesmo ciclo que o de índice i (mesma célula, mesmo instante)."""
+    a = acoes[i]
+    return {j for j, b in enumerate(acoes) if b["acao"] == "priority" and b["cell"] == a["cell"]
+            and b["onda"] == a["onda"] and abs(b["rel"] - a["rel"]) < 1e-9}
+
+
+def _trocar_prioridade(acoes, atrasos, rng, ctx):
+    """Insere um ciclo de 1 a 3 cliques de prioridade numa unidade existente naquele instante, ou remove um ciclo."""
+    cliques = [i for i, a in enumerate(acoes) if a["acao"] == "priority"]
+    if cliques and rng.random() < 0.3:
+        sair = _grupo_de_cliques(acoes, _escolher(rng, cliques))
+        return [a for j, a in enumerate(acoes) if j not in sair], atrasos
+    onda = int(rng.integers(0, ctx.total_ondas + 1))
+    rel = 0.0 if onda == 0 else float(rng.uniform(0.0, 30.0))
+    ocupadas = _ocupacao_antes(acoes, onda, rel)
+    if not ocupadas:
+        return None
+    celula = _escolher(rng, sorted(ocupadas))
+    novos = [{"onda": onda, "rel": rel, "acao": "priority", "unit": ocupadas[celula][0], "cell": celula,
+              "level": ocupadas[celula][1]} for _ in range(int(rng.integers(1, 4)))]
+    return acoes + novos, atrasos
+
+
 MUTACOES: dict[str, Callable] = {
     "mover_instante": _mover_instante,
     "trocar_celula": _trocar_celula,
@@ -328,22 +354,26 @@ MUTACOES: dict[str, Callable] = {
     "remover": _remover,
     "mover_chamada": _mover_chamada,
     "trocar_ordem": _trocar_ordem,
+    "trocar_prioridade": _trocar_prioridade,
 }
 PESOS = {
     "mover_instante": 25, "trocar_celula": 15, "trocar_classe": 8, "inserir": 12, "remover": 8,
     "mover_chamada": 22, "trocar_ordem": 5,
+    "trocar_prioridade": 8,
 }
+MUTACAO_DE_PRIORIDADE = "trocar_prioridade"  # fica fora do sorteio com ``prioridade=False`` (a busca sem ela)
 
 
 def mutar(plano: dict, rng: np.random.Generator, ctx: Contexto, nome: str | None = None,
-          tentativas: int = 8) -> dict:
+          tentativas: int = 8, prioridade: bool = True) -> dict:
     """Devolve um plano novo com UMA mutação (``nome`` ou sorteada pelo peso). Nunca mexe no ``plano`` recebido.
 
     Se a mutação não cabe (resultaria em plano inválido), tenta de novo até ``tentativas`` vezes e, no fim,
-    devolve uma cópia do plano original.
+    devolve uma cópia do plano original. Com ``prioridade=False`` a mutação de prioridade não entra no sorteio
+    (o sorteio fica idêntico ao de antes dela existir).
     """
     acoes, atrasos = decompor(plano, ctx)
-    nomes = list(PESOS)
+    nomes = [n for n in PESOS if prioridade or n != MUTACAO_DE_PRIORIDADE]
     pesos = np.array([PESOS[n] for n in nomes], dtype=float)
     for _ in range(tentativas):
         escolhido = nome or nomes[int(rng.choice(len(nomes), p=pesos / pesos.sum()))]
