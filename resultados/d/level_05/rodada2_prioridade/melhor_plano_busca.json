@@ -1,0 +1,810 @@
+{
+ "level": "level_05",
+ "started_at": "2026-12-02T19:45:55",
+ "result": "won",
+ "duration": 403.3666666666285,
+ "lives_final": 20,
+ "gold_final": 75,
+ "stars": 3,
+ "actions": [
+  {
+   "time": 0.0,
+   "action": "place",
+   "unit": "rogue",
+   "cell": [
+    11,
+    7
+   ],
+   "level": 1,
+   "gold_after": 140,
+   "wave": 0
+  },
+  {
+   "time": 6.9999999999999805,
+   "action": "place",
+   "unit": "archer",
+   "cell": [
+    12,
+    5
+   ],
+   "level": 1,
+   "gold_after": 79,
+   "wave": 1
+  },
+  {
+   "time": 6.9999999999999805,
+   "action": "place",
+   "unit": "warrior",
+   "cell": [
+    10,
+    5
+   ],
+   "level": 1,
+   "gold_after": 29,
+   "wave": 1
+  },
+  {
+   "time": 25.683333333333156,
+   "action": "upgrade",
+   "unit": "warrior",
+   "cell": [
+    10,
+    5
+   ],
+   "level": 2,
+   "gold_after": 1,
+   "wave": 1
+  },
+  {
+   "time": 59.383333333331244,
+   "action": "upgrade",
+   "unit": "archer",
+   "cell": [
+    12,
+    5
+   ],
+   "level": 2,
+   "gold_after": 5,
+   "wave": 2
+  },
+  {
+   "time": 95.26666666666254,
+   "action": "place",
+   "unit": "rogue",
+   "cell": [
+    10,
+    9
+   ],
+   "level": 1,
+   "gold_after": 9,
+   "wave": 5
+  },
+  {
+   "time": 131.78333333333035,
+   "action": "upgrade",
+   "unit": "warrior",
+   "cell": [
+    10,
+    5
+   ],
+   "level": 3,
+   "gold_after": 2,
+   "wave": 5
+  },
+  {
+   "time": 151.21666666667915,
+   "action": "upgrade",
+   "unit": "rogue",
+   "cell": [
+    10,
+    9
+   ],
+   "level": 2,
+   "gold_after": 16,
+   "wave": 7
+  },
+  {
+   "time": 179.4166666667016,
+   "action": "place",
+   "unit": "warrior",
+   "cell": [
+    9,
+    5
+   ],
+   "level": 1,
+   "gold_after": 26,
+   "wave": 8
+  },
+  {
+   "time": 204.85000000005516,
+   "action": "upgrade",
+   "unit": "rogue",
+   "cell": [
+    11,
+    7
+   ],
+   "level": 2,
+   "gold_after": 37,
+   "wave": 9
+  },
+  {
+   "time": 207.95000000005763,
+   "action": "upgrade",
+   "unit": "warrior",
+   "cell": [
+    9,
+    5
+   ],
+   "level": 2,
+   "gold_after": 12,
+   "wave": 9
+  },
+  {
+   "time": 239.1166666667491,
+   "action": "upgrade",
+   "unit": "rogue",
+   "cell": [
+    10,
+    9
+   ],
+   "level": 3,
+   "gold_after": 58,
+   "wave": 11
+  },
+  {
+   "time": 245.8333333334211,
+   "action": "upgrade",
+   "unit": "archer",
+   "cell": [
+    12,
+    5
+   ],
+   "level": 3,
+   "gold_after": 25,
+   "wave": 11
+  },
+  {
+   "time": 266.55000000008624,
+   "action": "upgrade",
+   "unit": "rogue",
+   "cell": [
+    11,
+    7
+   ],
+   "level": 3,
+   "gold_after": 0,
+   "wave": 12
+  },
+  {
+   "time": 282.9000000000714,
+   "action": "place",
+   "unit": "rogue",
+   "cell": [
+    5,
+    3
+   ],
+   "level": 1,
+   "gold_after": 59,
+   "wave": 12
+  },
+  {
+   "time": 303.7500000000524,
+   "action": "place",
+   "unit": "mage",
+   "cell": [
+    12,
+    7
+   ],
+   "level": 1,
+   "gold_after": 53,
+   "wave": 13
+  },
+  {
+   "time": 321.6333333333695,
+   "action": "upgrade",
+   "unit": "mage",
+   "cell": [
+    12,
+    7
+   ],
+   "level": 2,
+   "gold_after": 52,
+   "wave": 13
+  },
+  {
+   "time": 326.96666666669796,
+   "action": "priority",
+   "unit": "rogue",
+   "cell": [
+    10,
+    9
+   ],
+   "level": 3,
+   "gold_after": 83,
+   "wave": 14
+  },
+  {
+   "time": 329.3166666666958,
+   "action": "priority",
+   "unit": "rogue",
+   "cell": [
+    10,
+    9
+   ],
+   "level": 3,
+   "gold_after": 96,
+   "wave": 14
+  },
+  {
+   "time": 339.2666666666868,
+   "action": "place",
+   "unit": "mage",
+   "cell": [
+    11,
+    8
+   ],
+   "level": 1,
+   "gold_after": 75,
+   "wave": 14
+  },
+  {
+   "time": 341.78333333335115,
+   "action": "place",
+   "unit": "spearman",
+   "cell": [
+    8,
+    9
+   ],
+   "level": 1,
+   "gold_after": 17,
+   "wave": 14
+  },
+  {
+   "time": 352.5333333333414,
+   "action": "upgrade",
+   "unit": "mage",
+   "cell": [
+    11,
+    8
+   ],
+   "level": 2,
+   "gold_after": 2,
+   "wave": 14
+  },
+  {
+   "time": 356.2666666666713,
+   "action": "priority",
+   "unit": "rogue",
+   "cell": [
+    11,
+    7
+   ],
+   "level": 3,
+   "gold_after": 23,
+   "wave": 14
+  },
+  {
+   "time": 398.9166666666325,
+   "action": "upgrade",
+   "unit": "mage",
+   "cell": [
+    12,
+    7
+   ],
+   "level": 3,
+   "gold_after": 1,
+   "wave": 14
+  }
+ ],
+ "waves": [
+  {
+   "number": 1,
+   "started_at": 0.0,
+   "cleared_at": 32.88333333333275,
+   "called_early": true,
+   "early_bonus": 4,
+   "gold_start": 144,
+   "gold_end": 27,
+   "lives_start": 20,
+   "lives_end": 20,
+   "defenders": {
+    "rogue 1": 1
+   },
+   "spawned": {
+    "goblin": 8
+   },
+   "killed": {
+    "goblin": 8
+   },
+   "escaped": {},
+   "damage": {
+    "rogue": 69,
+    "warrior": 87,
+    "archer": 15
+   },
+   "kill_gold": 16,
+   "bonus": 10,
+   "units_down": 0
+  },
+  {
+   "number": 2,
+   "started_at": 30.44999999999955,
+   "cleared_at": 59.383333333331244,
+   "called_early": true,
+   "early_bonus": 2,
+   "gold_start": 11,
+   "gold_end": 45,
+   "lives_start": 20,
+   "lives_end": 20,
+   "defenders": {
+    "rogue 1": 1,
+    "archer 1": 1,
+    "warrior 2": 1
+   },
+   "spawned": {
+    "slime": 2,
+    "slime_medium": 4,
+    "slime_small": 8
+   },
+   "killed": {
+    "slime": 2,
+    "slime_medium": 4,
+    "slime_small": 8
+   },
+   "escaped": {},
+   "damage": {
+    "warrior": 96,
+    "archer": 52,
+    "rogue": 50
+   },
+   "kill_gold": 8,
+   "bonus": 10,
+   "units_down": 1
+  },
+  {
+   "number": 3,
+   "started_at": 59.383333333331244,
+   "cleared_at": 95.26666666666254,
+   "called_early": true,
+   "early_bonus": 2,
+   "gold_start": 7,
+   "gold_end": 69,
+   "lives_start": 20,
+   "lives_end": 20,
+   "defenders": {
+    "rogue 1": 1,
+    "archer 2": 1,
+    "warrior 2": 1
+   },
+   "spawned": {
+    "skeleton": 5,
+    "goblin_fast": 4
+   },
+   "killed": {
+    "goblin_fast": 4,
+    "skeleton": 5
+   },
+   "escaped": {},
+   "damage": {
+    "archer": 59,
+    "warrior": 140,
+    "rogue": 32
+   },
+   "kill_gold": 22,
+   "bonus": 15,
+   "units_down": 0
+  },
+  {
+   "number": 4,
+   "started_at": 68.33333333333074,
+   "cleared_at": 102.23333333332882,
+   "called_early": true,
+   "early_bonus": 4,
+   "gold_start": 14,
+   "gold_end": 44,
+   "lives_start": 20,
+   "lives_end": 20,
+   "defenders": {
+    "rogue 1": 1,
+    "archer 2": 1,
+    "warrior 2": 1
+   },
+   "spawned": {
+    "wolf": 6,
+    "goblin_shield": 2
+   },
+   "killed": {
+    "wolf": 6,
+    "goblin_shield": 2
+   },
+   "escaped": {},
+   "damage": {
+    "archer": 87,
+    "warrior": 92,
+    "rogue": 54
+   },
+   "kill_gold": 28,
+   "bonus": 25,
+   "units_down": 0
+  },
+  {
+   "number": 5,
+   "started_at": 88.63333333332959,
+   "cleared_at": 134.34999999999906,
+   "called_early": true,
+   "early_bonus": 3,
+   "gold_start": 46,
+   "gold_end": 32,
+   "lives_start": 20,
+   "lives_end": 20,
+   "defenders": {
+    "rogue 1": 1,
+    "archer 2": 1,
+    "warrior 2": 1
+   },
+   "spawned": {
+    "skeleton_knight": 3,
+    "slime": 2,
+    "slime_medium": 4,
+    "slime_small": 8
+   },
+   "killed": {
+    "slime": 2,
+    "slime_medium": 4,
+    "slime_small": 8,
+    "skeleton_knight": 3
+   },
+   "escaped": {},
+   "damage": {
+    "archer": 80,
+    "warrior": 190,
+    "rogue": 122
+   },
+   "kill_gold": 23,
+   "bonus": 25,
+   "units_down": 2
+  },
+  {
+   "number": 6,
+   "started_at": 134.34999999999906,
+   "cleared_at": 172.03333333336238,
+   "called_early": true,
+   "early_bonus": 0,
+   "gold_start": 32,
+   "gold_end": 71,
+   "lives_start": 20,
+   "lives_end": 20,
+   "defenders": {
+    "rogue 1": 2,
+    "archer 2": 1,
+    "warrior 3": 1
+   },
+   "spawned": {
+    "goblin": 10,
+    "skeleton": 6
+   },
+   "killed": {
+    "goblin": 10,
+    "skeleton": 6
+   },
+   "escaped": {},
+   "damage": {
+    "archer": 98,
+    "warrior": 228,
+    "rogue": 125
+   },
+   "kill_gold": 32,
+   "bonus": 25,
+   "units_down": 0
+  },
+  {
+   "number": 7,
+   "started_at": 146.16666666667513,
+   "cleared_at": 192.10000000004501,
+   "called_early": true,
+   "early_bonus": 4,
+   "gold_start": 44,
+   "gold_end": 64,
+   "lives_start": 20,
+   "lives_end": 20,
+   "defenders": {
+    "rogue 1": 2,
+    "archer 2": 1,
+    "warrior 3": 1
+   },
+   "spawned": {
+    "slime": 4,
+    "wolf": 6,
+    "slime_medium": 8,
+    "slime_small": 16
+   },
+   "killed": {
+    "wolf": 6,
+    "slime": 4,
+    "slime_medium": 8,
+    "slime_small": 16
+   },
+   "escaped": {},
+   "damage": {
+    "archer": 120,
+    "warrior": 279,
+    "rogue": 168
+   },
+   "kill_gold": 34,
+   "bonus": 25,
+   "units_down": 0
+  },
+  {
+   "number": 8,
+   "started_at": 178.666666666701,
+   "cleared_at": 215.96666666673067,
+   "called_early": true,
+   "early_bonus": 2,
+   "gold_start": 75,
+   "gold_end": 64,
+   "lives_start": 20,
+   "lives_end": 20,
+   "defenders": {
+    "rogue 1": 1,
+    "archer 2": 1,
+    "warrior 3": 1,
+    "rogue 2": 1
+   },
+   "spawned": {
+    "skeleton_knight": 4,
+    "goblin_shield": 4
+   },
+   "killed": {
+    "skeleton_knight": 4,
+    "goblin_shield": 4
+   },
+   "escaped": {},
+   "damage": {
+    "archer": 47,
+    "warrior": 216,
+    "rogue": 178
+   },
+   "kill_gold": 40,
+   "bonus": 25,
+   "units_down": 2
+  },
+  {
+   "number": 9,
+   "started_at": 200.7500000000519,
+   "cleared_at": 236.93333333341403,
+   "called_early": true,
+   "early_bonus": 3,
+   "gold_start": 72,
+   "gold_end": 125,
+   "lives_start": 20,
+   "lives_end": 20,
+   "defenders": {
+    "rogue 1": 1,
+    "archer 2": 1,
+    "warrior 3": 1,
+    "rogue 2": 1,
+    "warrior 1": 1
+   },
+   "spawned": {
+    "skeleton": 16
+   },
+   "killed": {
+    "skeleton": 16
+   },
+   "escaped": {},
+   "damage": {
+    "warrior": 330,
+    "archer": 15,
+    "rogue": 234
+   },
+   "kill_gold": 32,
+   "bonus": 25,
+   "units_down": 2
+  },
+  {
+   "number": 10,
+   "started_at": 227.20000000007295,
+   "cleared_at": 267.3500000000855,
+   "called_early": true,
+   "early_bonus": 2,
+   "gold_start": 78,
+   "gold_end": 31,
+   "lives_start": 20,
+   "lives_end": 20,
+   "defenders": {
+    "rogue 2": 2,
+    "archer 2": 1,
+    "warrior 3": 1,
+    "warrior 2": 1
+   },
+   "spawned": {
+    "slime": 5,
+    "wolf": 8,
+    "goblin_fast": 6,
+    "slime_medium": 10,
+    "slime_small": 20
+   },
+   "killed": {
+    "goblin_fast": 6,
+    "wolf": 8,
+    "slime": 5,
+    "slime_medium": 10,
+    "slime_small": 20
+   },
+   "escaped": {},
+   "damage": {
+    "warrior": 256,
+    "archer": 300,
+    "rogue": 311
+   },
+   "kill_gold": 69,
+   "bonus": 25,
+   "units_down": 0
+  },
+  {
+   "number": 11,
+   "started_at": 236.2166666667468,
+   "cleared_at": 281.33333333340613,
+   "called_early": true,
+   "early_bonus": 4,
+   "gold_start": 96,
+   "gold_end": 107,
+   "lives_start": 20,
+   "lives_end": 20,
+   "defenders": {
+    "rogue 2": 2,
+    "archer 2": 1,
+    "warrior 3": 1,
+    "warrior 2": 1
+   },
+   "spawned": {
+    "skeleton_knight": 6,
+    "skeleton": 8,
+    "goblin_shield": 4
+   },
+   "killed": {
+    "skeleton": 8,
+    "goblin_shield": 4,
+    "skeleton_knight": 6
+   },
+   "escaped": {},
+   "damage": {
+    "warrior": 258,
+    "archer": 113,
+    "rogue": 493
+   },
+   "kill_gold": 71,
+   "bonus": 25,
+   "units_down": 4
+  },
+  {
+   "number": 12,
+   "started_at": 264.3666666667549,
+   "cleared_at": 307.0166666667161,
+   "called_early": true,
+   "early_bonus": 2,
+   "gold_start": 66,
+   "gold_end": 90,
+   "lives_start": 20,
+   "lives_end": 20,
+   "defenders": {
+    "rogue 2": 1,
+    "archer 3": 1,
+    "warrior 3": 1,
+    "rogue 3": 1,
+    "warrior 2": 1
+   },
+   "spawned": {
+    "slime": 6,
+    "skeleton_knight": 5,
+    "wolf": 8,
+    "slime_medium": 12,
+    "slime_small": 24
+   },
+   "killed": {
+    "wolf": 8,
+    "skeleton_knight": 5,
+    "slime": 6,
+    "slime_medium": 12,
+    "slime_small": 24
+   },
+   "escaped": {},
+   "damage": {
+    "warrior": 282,
+    "rogue": 742,
+    "archer": 228
+   },
+   "kill_gold": 104,
+   "bonus": 25,
+   "units_down": 3
+  },
+  {
+   "number": 13,
+   "started_at": 295.70000000005973,
+   "cleared_at": 339.2666666666868,
+   "called_early": true,
+   "early_bonus": 2,
+   "gold_start": 103,
+   "gold_end": 165,
+   "lives_start": 20,
+   "lives_end": 20,
+   "defenders": {
+    "rogue 3": 2,
+    "archer 3": 1,
+    "warrior 3": 1,
+    "warrior 2": 1,
+    "rogue 1": 1
+   },
+   "spawned": {
+    "skeleton": 24,
+    "skeleton_knight": 6,
+    "goblin_shield": 5
+   },
+   "killed": {
+    "skeleton": 24,
+    "skeleton_knight": 6,
+    "goblin_shield": 5
+   },
+   "escaped": {},
+   "damage": {
+    "rogue": 534,
+    "warrior": 410,
+    "archer": 210,
+    "mage": 315
+   },
+   "kill_gold": 114,
+   "bonus": 20,
+   "units_down": 6
+  },
+  {
+   "number": 14,
+   "started_at": 323.2666666667013,
+   "cleared_at": 403.3666666666285,
+   "called_early": true,
+   "early_bonus": 3,
+   "gold_start": 64,
+   "gold_end": 75,
+   "lives_start": 20,
+   "lives_end": 20,
+   "defenders": {
+    "rogue 3": 2,
+    "archer 3": 1,
+    "warrior 3": 1,
+    "warrior 2": 1,
+    "rogue 1": 1,
+    "mage 2": 1
+   },
+   "spawned": {
+    "slime_king": 1,
+    "slime": 13,
+    "skeleton": 10,
+    "wolf": 8,
+    "skeleton_knight": 4,
+    "slime_medium": 26,
+    "slime_small": 52,
+    "goblin": 12
+   },
+   "killed": {
+    "slime": 13,
+    "wolf": 8,
+    "slime_medium": 26,
+    "slime_small": 52,
+    "skeleton": 10,
+    "goblin": 12,
+    "skeleton_knight": 4,
+    "slime_king": 1
+   },
+   "escaped": {},
+   "damage": {
+    "rogue": 895,
+    "warrior": 606,
+    "archer": 539,
+    "spearman": 100,
+    "mage": 1302
+   },
+   "kill_gold": 220,
+   "bonus": 0,
+   "units_down": 13
+  }
+ ]
+}

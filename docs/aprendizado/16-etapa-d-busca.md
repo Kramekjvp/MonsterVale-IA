@@ -95,3 +95,18 @@ Partindo da partida gulosa da rede de cada fase. O Godot repetiu os quatro plano
 | F5 | 10,21 min | **6,86 min** | −33% | 1263 |
 
 F4 e F5 têm partidas longas e tiveram só ~1000 avaliações: ainda há margem com mais tempo. Os arquivos estão em `resultados/d/level_0N/`.
+
+## Prioridade de ataque vale a pena? (rodada 2, 2026-12-02)
+
+Duas buscas de 60 min (semente 1, 3 processos), ambas partindo do melhor plano da rodada 1: uma com a mutação de prioridade e outra sem (`--sem-prioridade`, controle). Todos os planos foram repetidos no Godot com 20 vidas. Os que trocam prioridade foram repetidos via `executar_roteiro.gd` e deram prints idênticos ao Python quadro a quadro.
+
+| Fase | Rodada 1 | Com prioridade | Cliques de prioridade | Sem prioridade (controle) |
+|---|---|---|---|---|
+| F2 | 3,49 | **3,42** | 3 | 3,49 |
+| F3 | 2,97 | **2,83** | 0 | 2,96 |
+| F4 | 5,17 | 5,12 | 4 | **4,80** |
+| F5 | 6,86 | **6,72** | 3 | 6,74 |
+
+**Conclusão:** o ganho da prioridade é pequeno (−2% na F2, ~0 na F5) e fica dentro da variação entre buscas. O melhor F3 "com prioridade" nem usa prioridade, e na F4 o controle foi melhor. A busca local acha prioridade útil em alguns pontos, mas o tempo vem de onde e quando construir e de quando chamar as ondas. Por isso o passo 2 (ação de prioridade na rede, mudando a decisão 5) **não se paga por enquanto**: fica registrado, e a rede continua com "first". Um teste mais forte usaria várias sementes por fase.
+
+Melhores planos sem prioridade (clonáveis pela rede): F2 3,49 · F3 2,83 · F4 4,80 · F5 6,74 min. Arquivos em `resultados/d/level_0N/rodada2_{prioridade,controle}/`.
