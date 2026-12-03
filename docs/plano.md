@@ -62,6 +62,7 @@ Jogo alvo: [Monstervale](https://github.com/Brenaki/Monstervale), um tower defen
   1. Na busca da etapa D, entra a mutação "trocar a prioridade de uma unidade", com o ciclo registrado no plano e repetido no Godot. Medir quanto tempo isso ganha por fase.
   2. Se ganhar, entra para a rede como um tipo de ação por célula, "ciclar prioridade" (tipo 9), com a prioridade atual de cada unidade num canal novo do grid. Isso muda a decisão 5 e o formato da rede: expandir os pesos como na C2.
   - **Resultado do passo 1 (2026-12-02):** a busca com prioridade ganhou de 0 a 2% por fase, dentro da variação entre buscas (na F4 o controle sem prioridade foi melhor). O passo 2 fica em espera e a decisão 5 não muda. Detalhes em docs/aprendizado/16.
+- **Critério de aceite (decisão do Kramek, 2026-12-03):** uma rede nova vale pela partida gulosa conferida no Godot (3★, 20 vidas, mais rápida). O portão da sorteada (3★ e vitórias) deixa de ser obrigatório e passa a ser só métrica de robustez.
 - Depois da etapa D: canais de monstros no estado e MCTS com a rede (iteração de especialista).
 - Etapa D: gerador de fases (caminhos, entradas, áreas construíveis, ondas) e o protocolo de teste com as 5 fases reais como conjunto nunca visto.
 - Experimentos: canais de cobertura × estado bruto; CPU × GPU.

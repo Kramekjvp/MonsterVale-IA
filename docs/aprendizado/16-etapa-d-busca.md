@@ -110,3 +110,20 @@ Duas buscas de 60 min (semente 1, 3 processos), ambas partindo do melhor plano d
 **Conclusão:** o ganho da prioridade é pequeno (−2% na F2, ~0 na F5) e fica dentro da variação entre buscas. O melhor F3 "com prioridade" nem usa prioridade, e na F4 o controle foi melhor. A busca local acha prioridade útil em alguns pontos, mas o tempo vem de onde e quando construir e de quando chamar as ondas. Por isso o passo 2 (ação de prioridade na rede, mudando a decisão 5) **não se paga por enquanto**: fica registrado, e a rede continua com "first". Um teste mais forte usaria várias sementes por fase.
 
 Melhores planos sem prioridade (clonáveis pela rede): F2 3,49 · F3 2,83 · F4 4,80 · F5 6,74 min. Arquivos em `resultados/d/level_0N/rodada2_{prioridade,controle}/`.
+
+## Busca → clonar → PPO nas F2–F4 (2026-12-03)
+
+- **Clonagem:** com 500 épocas, a acurácia ficou em 93–97% e as gulosas da F3 e F5 perderam. Não havia rótulos conflitantes: faltava treino. Com até 4000 épocas, a clonagem chegou a 98–100%. Na F3, o plano de 2,83 min não clonou (96%, perde). O de 2,97 min clonou a 100%.
+- **PPO comum** (entropia 0,01): na F2 deu certo (4,00 min). Na F4 ficou instável e na F5 desandou de 3★ para 1★. Os planos da busca são justos, sem folga, e a exploração os quebra.
+- **PPO conservador** (entropia 0,005, taxa 1e-4, imitação do plano com peso 0,5 durante todo o treino): melhorou F3 e F4. Na F2 ficou pior que o comum. Na F5 ainda não converge (74% de vitórias com sorteio).
+
+**Decisão do Kramek (2026-12-03):** vale a partida gulosa, que é determinística, sempre igual e vira vídeo, desde que conferida no Godot com 3★ e 20 vidas. A robustez com sorteio vira só métrica.
+
+| Fase | Rede anterior | Nova (gulosa, Godot) | Vitórias / 3★ com sorteio | Rede |
+|---|---|---|---|---|
+| F2 | 4,31 | **4,00** (−7%) | 95% / 94% | PPO comum (`d_ppo/f2`) |
+| F3 | 5,58 | **2,97** (−47%) | 93% / 92% | PPO conservador (`d_ppo/f3_imit`) |
+| F4 | 9,92 | **4,84** (−51%) | 100% / 72% | PPO conservador (`d_ppo/f4_imit`, rede final) |
+| F5 | 10,21 | (continua a C3) | — | — |
+
+Na F2, o PPO se afastou do plano da busca (3,49 min) e ficou em 4,00 min. Os arquivos estão em `resultados/d/`, e as redes e logs completos no D: (`D:/monstervale_tmp/treinos`).
