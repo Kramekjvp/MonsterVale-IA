@@ -124,6 +124,8 @@ Melhores planos sem prioridade (clonáveis pela rede): F2 3,49 · F3 2,83 · F4 
 | F2 | 4,31 | **4,00** (−7%) | 95% / 94% | PPO comum (`d_ppo/f2`) |
 | F3 | 5,58 | **2,97** (−47%) | 93% / 92% | PPO conservador (`d_ppo/f3_imit`) |
 | F4 | 9,92 | **4,84** (−51%) | 100% / 72% | PPO conservador (`d_ppo/f4_imit`, rede final) |
-| F5 | 10,21 | (continua a C3) | — | — |
+| F5 | 10,21 | **6,96** (−32%) | 78% / 39% | PPO conservador (`d_ppo/f5_imit`, rede final) |
 
 Na F2, o PPO se afastou do plano da busca (3,49 min) e ficou em 4,00 min. Os arquivos estão em `resultados/d/`, e as redes e logs completos no D: (`D:/monstervale_tmp/treinos`).
+
+Na F5, a gulosa do PPO conservador oscilava durante o treino entre 3★/20 vidas e 2★/14 vidas. A rede final caiu num ponto de 3★/20: conferida no Godot (2026-12-04), vence com 20 vidas em 25039 quadros (6,96 min, sem cliques falhos). É a menos robusta das cinco (39% de 3★ com sorteio), mas vale pela decisão acima.
