@@ -1,0 +1,5 @@
+acurácia antes 0.9845559597015381
+épocas {'epoca': 515, 'perda': 0.016705056203283823, 'acuracia': 1.0}
+gulosa {'estado': 'won', 'estrelas': 3, 'vidas': 20, 'onda': 12, 'retorno': 2.5, 'posicionou': {'archer': 1, 'warrior': 3, 'mage': 1}, 'melhorar': 6, 'dispensar': 0, 'chamar_onda': 12}
+rede salva em D:\monstervale_tmp\f2_clone_a.pt
+rc_a=0

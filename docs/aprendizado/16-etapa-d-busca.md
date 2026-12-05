@@ -129,3 +129,11 @@ Melhores planos sem prioridade (clonáveis pela rede): F2 3,49 · F3 2,83 · F4 
 Na F2, o PPO se afastou do plano da busca (3,49 min) e ficou em 4,00 min. Os arquivos estão em `resultados/d/`, e as redes e logs completos no D: (`D:/monstervale_tmp/treinos`).
 
 Na F5, a gulosa do PPO conservador oscilava durante o treino entre 3★/20 vidas e 2★/14 vidas. A rede final caiu num ponto de 3★/20: conferida no Godot (2026-12-04), vence com 20 vidas em 25039 quadros (6,96 min, sem cliques falhos). É a menos robusta das cinco (39% de 3★ com sorteio), mas vale pela decisão acima.
+
+## F2: o clone sozinho basta (2026-12-04)
+
+O clone do plano de 3,49 min tinha parado em 98,5% de acerto, e o PPO que veio dele fez 4,00 min. Continuando a clonagem a partir dele, o acerto chegou a 100% em 515 épocas. Com 100%, a gulosa repete o plano da busca: **3,49 min**, 3★ e 20 vidas, conferida no Godot (12563 quadros, sem cliques falhos). Com sorteio: 90% de vitórias e 82% de 3★. O outro plano de 3,49 (controle da rodada 2), clonado da rede C3, ficou em 98% de acerto e perde.
+
+Lição: quando a clonagem chega a 100%, o PPO por cima só atrapalha, porque o plano da busca já é o alvo. O PPO serve para quando a clonagem não fecha.
+
+Obs.: o C: chegou a 0 MB nesse dia, e o numpy do `.venv` ficou corrompido (access violation em `linspace`). Foi resolvido com `uv sync --reinstall-package numpy`, e os testes rápidos passaram (401).
