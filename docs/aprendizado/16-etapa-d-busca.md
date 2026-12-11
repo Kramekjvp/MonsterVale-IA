@@ -137,3 +137,17 @@ O clone do plano de 3,49 min tinha parado em 98,5% de acerto, e o PPO que veio d
 Lição: quando a clonagem chega a 100%, o PPO por cima só atrapalha, porque o plano da busca já é o alvo. O PPO serve para quando a clonagem não fecha.
 
 Obs.: o C: chegou a 0 MB nesse dia, e o numpy do `.venv` ficou corrompido (access violation em `linspace`). Foi resolvido com `uv sync --reinstall-package numpy`, e os testes rápidos passaram (401).
+
+## F3, F4 e F5: clone a 100% (2026-12-11)
+
+A F2 foi refeita do mesmo jeito: continuar a clonagem até 100% de acerto, partindo da rede já clonada de cada fase (`resultados/d/level_0N_clonada.pt`), sem PPO por cima. A gulosa passa a repetir o plano da busca. Todas foram conferidas no Godot, com 3★, 20 vidas e nenhum clique falho:
+
+| Fase | Antes | Agora | Plano da busca | Épocas até 100% |
+|---|---|---|---|---|
+| F3 | 2,97 | **2,83** | dp_f3 | 1171 |
+| F4 | 4,84 | **4,80** | dc_f4 | 60 |
+| F5 | 6,96 | **6,74** | dc_f5 | 418 |
+
+O preço é a robustez. Com sorteio, as vitórias com 3★ caem (F3 43%, F4 43%, F5 34%), porque a rede copia uma sequência exata e qualquer desvio a tira do plano. Pelo critério de aceite (a gulosa conferida no Godot), as três ficam com as redes novas.
+
+Tempos finais: **F1 2,45 · F2 3,49 · F3 2,83 · F4 4,80 · F5 6,74 min**, todos com 3★ e 20 vidas. Para descer mais, é preciso achar planos melhores na busca: com a clonagem, o tempo da rede agora é exatamente o tempo do plano.

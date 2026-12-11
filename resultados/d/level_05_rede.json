@@ -1,10 +1,10 @@
 {
-  "rede": "D:\\monstervale_tmp\\treinos\\f5_imit\\rede.pt",
+  "rede": "D:\\monstervale_tmp\\f05_clone100.pt",
   "fase": "level_05",
   "veredito": {
     "dominada": false,
     "gulosa_venceu_3_estrelas": true,
-    "tres_estrelas_sorteada": 0.39,
+    "tres_estrelas_sorteada": 0.34,
     "minimo": 0.8
   },
   "gulosa": {
@@ -17,8 +17,8 @@
     "vidas_media": 20.0,
     "onda_media": 14.0,
     "retorno_medio": 2.5,
-    "minutos_medio": 6.955277777777778,
-    "ouro_medio": 111.0,
+    "minutos_medio": 6.736666666666666,
+    "ouro_medio": 118.0,
     "perfeitas": 1.0,
     "minutos_desvio": 0.0,
     "chamadas_no_meio": 12.0
@@ -27,33 +27,33 @@
     "fase": "level_05",
     "agente": "rede sorteada",
     "partidas": 100,
-    "vitorias": 0.78,
-    "tres_estrelas": 0.39,
-    "estrelas_media": 1.8,
-    "vidas_media": 11.9,
-    "onda_media": 14.0,
-    "retorno_medio": 1.2592857142857141,
-    "minutos_medio": 6.861888888888888,
-    "ouro_medio": 79.61,
-    "perfeitas": 0.28,
-    "minutos_desvio": 0.36797306413095776,
-    "chamadas_no_meio": 11.63
+    "vitorias": 0.58,
+    "tres_estrelas": 0.34,
+    "estrelas_media": 1.39,
+    "vidas_media": 9.17,
+    "onda_media": 13.67,
+    "retorno_medio": 0.6799285714285714,
+    "minutos_medio": 5.990202777777777,
+    "ouro_medio": 125.04,
+    "perfeitas": 0.27,
+    "minutos_desvio": 1.1329023273955305,
+    "chamadas_no_meio": 11.69
   },
   "gulosa_perturbada": {
     "fase": "level_05",
     "agente": "rede gulosa, perturbada",
     "partidas": 10,
-    "vitorias": 0.4,
-    "tres_estrelas": 0.1,
-    "estrelas_media": 0.9,
-    "vidas_media": 4.9,
-    "onda_media": 13.2,
-    "retorno_medio": -0.005000000000000027,
-    "minutos_medio": 6.087555555555555,
-    "ouro_medio": 96.5,
+    "vitorias": 0.0,
+    "tres_estrelas": 0.0,
+    "estrelas_media": 0.0,
+    "vidas_media": 0.0,
+    "onda_media": 11.5,
+    "retorno_medio": -1.2499999999999998,
+    "minutos_medio": 4.284611111111111,
+    "ouro_medio": 148.7,
     "perfeitas": 0.0,
-    "minutos_desvio": 1.5580832776202946,
-    "chamadas_no_meio": 10.9
+    "minutos_desvio": 1.7818669949393868,
+    "chamadas_no_meio": 9.8
   },
   "heuristico": {
     "fase": "level_05",
@@ -81,8 +81,8 @@
     },
     "agente": {
       "vidas": 20.0,
-      "ouro_final": 111.0,
-      "minutos": 6.955277777777778
+      "ouro_final": 118.0,
+      "minutos": 6.736666666666666
     }
   },
   "modo_decidir_no_surgimento": true,
@@ -96,9 +96,9 @@
     "portao": false,
     "gulosa_ok": true,
     "sorteada_ok": false,
-    "minimo_tres_estrelas_sorteada": 0.87,
+    "minimo_tres_estrelas_sorteada": 0.8,
     "meta_c1": false,
-    "variacao_minutos_pct": -31.883348295655487,
-    "referencia": "resultados\\c2\\level_05_rede.json"
+    "variacao_minutos_pct": -3.143096769040299,
+    "referencia": "resultados\\d\\level_05_rede.json"
   }
 }

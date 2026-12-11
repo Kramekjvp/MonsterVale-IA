@@ -1,8 +1,8 @@
 {
   "level": "level_04",
-  "started_at": "2026-12-03T16:19:20",
+  "started_at": "2026-12-11T13:58:12",
   "result": "won",
-  "duration": 290.616666666731,
+  "duration": 287.9166666667335,
   "lives_final": 20,
   "gold_final": 186,
   "stars": 3,
@@ -92,7 +92,7 @@
       "wave": 9
     },
     {
-      "time": 220.1666666667342,
+      "time": 219.5666666667337,
       "action": "place",
       "unit": "spearman",
       "cell": [
@@ -100,11 +100,11 @@
         6
       ],
       "level": 1,
-      "gold_after": 158,
+      "gold_after": 126,
       "wave": 12
     },
     {
-      "time": 231.26666666674302,
+      "time": 228.06666666674047,
       "action": "place",
       "unit": "mage",
       "cell": [
@@ -112,11 +112,11 @@
         7
       ],
       "level": 1,
-      "gold_after": 113,
+      "gold_after": 103,
       "wave": 12
     },
     {
-      "time": 261.78333333342374,
+      "time": 259.9333333334254,
       "action": "upgrade",
       "unit": "mage",
       "cell": [
@@ -124,11 +124,11 @@
         7
       ],
       "level": 2,
-      "gold_after": 172,
+      "gold_after": 177,
       "wave": 13
     },
     {
-      "time": 274.0000000000793,
+      "time": 271.81666666674795,
       "action": "upgrade",
       "unit": "mage",
       "cell": [
@@ -140,7 +140,7 @@
       "wave": 13
     },
     {
-      "time": 278.31666666674204,
+      "time": 276.1333333334107,
       "action": "place",
       "unit": "spearman",
       "cell": [
@@ -148,7 +148,7 @@
         1
       ],
       "level": 1,
-      "gold_after": 68,
+      "gold_after": 70,
       "wave": 13
     }
   ],
@@ -450,7 +450,7 @@
       "called_early": true,
       "early_bonus": 3,
       "gold_start": 52,
-      "gold_end": 218,
+      "gold_end": 158,
       "lives_start": 20,
       "lives_end": 20,
       "defenders": {
@@ -481,7 +481,7 @@
     {
       "number": 11,
       "started_at": 188.88333333337593,
-      "cleared_at": 235.16666666674595,
+      "cleared_at": 234.383333333412,
       "called_early": true,
       "early_bonus": 4,
       "gold_start": 85,
@@ -506,7 +506,7 @@
       "escaped": {},
       "damage": {
         "spearman": 32,
-        "mage": 669,
+        "mage": 667,
         "warrior": 100
       },
       "kill_gold": 66,
@@ -515,11 +515,11 @@
     },
     {
       "number": 12,
-      "started_at": 219.58333333340036,
-      "cleared_at": 267.0833333334191,
+      "started_at": 218.18333333339925,
+      "cleared_at": 264.90000000008774,
       "called_early": true,
       "early_bonus": 2,
-      "gold_start": 186,
+      "gold_start": 184,
       "gold_end": 217,
       "lives_start": 20,
       "lives_end": 20,
@@ -540,9 +540,9 @@
       },
       "escaped": {},
       "damage": {
-        "mage": 1054,
-        "spearman": 66,
-        "warrior": 284
+        "mage": 1015,
+        "spearman": 67,
+        "warrior": 278
       },
       "kill_gold": 102,
       "bonus": 20,
@@ -550,8 +550,8 @@
     },
     {
       "number": 13,
-      "started_at": 253.40000000009397,
-      "cleared_at": 290.616666666731,
+      "started_at": 251.10000000009214,
+      "cleared_at": 287.9166666667335,
       "called_early": true,
       "early_bonus": 2,
       "gold_start": 207,
@@ -582,13 +582,13 @@
       },
       "escaped": {},
       "damage": {
-        "mage": 1903,
-        "spearman": 57,
+        "mage": 1905,
+        "spearman": 51,
         "warrior": 18
       },
       "kill_gold": 129,
       "bonus": 0,
-      "units_down": 4
+      "units_down": 3
     }
   ]
 }
