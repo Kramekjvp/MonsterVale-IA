@@ -1,0 +1,12 @@
+destilação: 5510 exemplos de 128 partidas (3846 com valor)
+  época 10: KL 0.00021, erro de valor 0.0339
+  época 20: KL 0.00036, erro de valor 0.0451
+  época 30: KL 0.00042, erro de valor 0.0519
+  época 40: KL 0.00016, erro de valor 0.0108
+  época 50: KL 0.00012, erro de valor 0.0100
+  época 60: KL 0.00005, erro de valor 0.0131
+destilação: 60/600 épocas, KL 0.00005, erro médio de valor 0.0131
+gulosa da rede expandida (modo novo): won 3 estrelas, 19 vidas, 10.68 min, chamadas no meio da onda: 0
+sorteada antiga (modo antigo), 40 partidas: vitórias 100%, 3 estrelas 85%, vidas 18.0, chamadas no meio 0.00
+sorteada nova (modo novo), 40 partidas: vitórias 100%, 3 estrelas 80%, vidas 16.9, chamadas no meio 0.00
+rede expandida gravada em resultados/c2/level_05_destilada.pt

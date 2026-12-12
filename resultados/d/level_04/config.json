@@ -1,0 +1,15 @@
+{
+ "fase": "level_04",
+ "parametros": {
+  "ganho_ouro_parada": 1,
+  "max_pontos_ouro": 200,
+  "intervalo_min_ouro": 15
+ },
+ "decidir_no_surgimento": true,
+ "decidir_por_ouro": true,
+ "semente": 0,
+ "minutos": 60.0,
+ "processos": 3,
+ "lote": 9,
+ "paciencia": 20
+}

@@ -1,0 +1,30 @@
+{
+ "nota": [
+  1,
+  3,
+  20,
+  -10679,
+  102,
+  0
+ ],
+ "estado": "won",
+ "estrelas": 3,
+ "vidas": 20,
+ "minutos_de_jogo": 2.966388888888889,
+ "ouro": 102,
+ "avaliacoes": 3515,
+ "rodadas": 389,
+ "segundos": 3601.875,
+ "avaliacoes_por_minuto": 58.55283706402915,
+ "pendentes": 0,
+ "resultado": {
+  "estado": "won",
+  "estrelas": 3,
+  "vidas": 20,
+  "ouro": 102,
+  "quadros": 10679,
+  "ondas": 12,
+  "aplicadas": 13,
+  "pendentes": 0
+ }
+}

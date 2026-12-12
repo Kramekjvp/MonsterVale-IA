@@ -1,0 +1,599 @@
+{
+ "level": "level_02",
+ "started_at": "2026-12-02T19:44:19",
+ "result": "won",
+ "duration": 204.96666666672192,
+ "lives_final": 20,
+ "gold_final": 363,
+ "stars": 3,
+ "actions": [
+  {
+   "time": 5.999999999999984,
+   "action": "place",
+   "unit": "mage",
+   "cell": [
+    2,
+    4
+   ],
+   "level": 1,
+   "gold_after": 54,
+   "wave": 1
+  },
+  {
+   "time": 5.999999999999984,
+   "action": "place",
+   "unit": "warrior",
+   "cell": [
+    3,
+    3
+   ],
+   "level": 1,
+   "gold_after": 4,
+   "wave": 1
+  },
+  {
+   "time": 30.33333333333289,
+   "action": "upgrade",
+   "unit": "warrior",
+   "cell": [
+    3,
+    3
+   ],
+   "level": 2,
+   "gold_after": 21,
+   "wave": 3
+  },
+  {
+   "time": 49.73333333333179,
+   "action": "place",
+   "unit": "warrior",
+   "cell": [
+    2,
+    3
+   ],
+   "level": 1,
+   "gold_after": 1,
+   "wave": 3
+  },
+  {
+   "time": 73.98333333333042,
+   "action": "place",
+   "unit": "warrior",
+   "cell": [
+    4,
+    1
+   ],
+   "level": 1,
+   "gold_after": 10,
+   "wave": 5
+  },
+  {
+   "time": 97.84999999999573,
+   "action": "upgrade",
+   "unit": "mage",
+   "cell": [
+    2,
+    4
+   ],
+   "level": 2,
+   "gold_after": 0,
+   "wave": 6
+  },
+  {
+   "time": 115.58333333332806,
+   "action": "upgrade",
+   "unit": "warrior",
+   "cell": [
+    2,
+    3
+   ],
+   "level": 2,
+   "gold_after": 36,
+   "wave": 7
+  },
+  {
+   "time": 116.38333333332801,
+   "action": "priority",
+   "unit": "warrior",
+   "cell": [
+    2,
+    3
+   ],
+   "level": 2,
+   "gold_after": 37,
+   "wave": 7
+  },
+  {
+   "time": 140.7166666666708,
+   "action": "upgrade",
+   "unit": "mage",
+   "cell": [
+    2,
+    4
+   ],
+   "level": 3,
+   "gold_after": 8,
+   "wave": 9
+  },
+  {
+   "time": 163.60000000002233,
+   "action": "upgrade",
+   "unit": "warrior",
+   "cell": [
+    3,
+    3
+   ],
+   "level": 3,
+   "gold_after": 94,
+   "wave": 10
+  },
+  {
+   "time": 174.4166666666976,
+   "action": "place",
+   "unit": "warrior",
+   "cell": [
+    3,
+    5
+   ],
+   "level": 1,
+   "gold_after": 142,
+   "wave": 11
+  },
+  {
+   "time": 188.66666666670895,
+   "action": "place",
+   "unit": "warrior",
+   "cell": [
+    2,
+    1
+   ],
+   "level": 1,
+   "gold_after": 174,
+   "wave": 12
+  },
+  {
+   "time": 197.46666666671595,
+   "action": "priority",
+   "unit": "mage",
+   "cell": [
+    2,
+    4
+   ],
+   "level": 3,
+   "gold_after": 252,
+   "wave": 12
+  },
+  {
+   "time": 201.11666666671886,
+   "action": "priority",
+   "unit": "mage",
+   "cell": [
+    2,
+    4
+   ],
+   "level": 3,
+   "gold_after": 293,
+   "wave": 12
+  }
+ ],
+ "waves": [
+  {
+   "number": 1,
+   "started_at": 0.0,
+   "cleared_at": 14.16666666666695,
+   "called_early": true,
+   "early_bonus": 4,
+   "gold_start": 144,
+   "gold_end": 30,
+   "lives_start": 20,
+   "lives_end": 20,
+   "defenders": {},
+   "spawned": {
+    "goblin": 6
+   },
+   "killed": {
+    "goblin": 6
+   },
+   "escaped": {},
+   "damage": {
+    "mage": 84,
+    "warrior": 35
+   },
+   "kill_gold": 12,
+   "bonus": 10,
+   "units_down": 1
+  },
+  {
+   "number": 2,
+   "started_at": 12.550000000000203,
+   "cleared_at": 30.33333333333289,
+   "called_early": true,
+   "early_bonus": 4,
+   "gold_start": 16,
+   "gold_end": 51,
+   "lives_start": 20,
+   "lives_end": 20,
+   "defenders": {
+    "mage 1": 1,
+    "warrior 1": 1
+   },
+   "spawned": {
+    "slime": 2,
+    "slime_medium": 4,
+    "slime_small": 8
+   },
+   "killed": {
+    "slime": 2,
+    "slime_medium": 4,
+    "slime_small": 8
+   },
+   "escaped": {},
+   "damage": {
+    "mage": 119,
+    "warrior": 75
+   },
+   "kill_gold": 8,
+   "bonus": 10,
+   "units_down": 0
+  },
+  {
+   "number": 3,
+   "started_at": 28.266666666666342,
+   "cleared_at": 49.73333333333179,
+   "called_early": true,
+   "early_bonus": 3,
+   "gold_start": 40,
+   "gold_end": 51,
+   "lives_start": 20,
+   "lives_end": 20,
+   "defenders": {
+    "mage 1": 1,
+    "warrior 1": 1
+   },
+   "spawned": {
+    "goblin": 6,
+    "slime": 2,
+    "slime_medium": 4,
+    "slime_small": 8
+   },
+   "killed": {
+    "goblin": 6,
+    "slime": 2,
+    "slime_medium": 4,
+    "slime_small": 8
+   },
+   "escaped": {},
+   "damage": {
+    "mage": 193,
+    "warrior": 120
+   },
+   "kill_gold": 20,
+   "bonus": 10,
+   "units_down": 1
+  },
+  {
+   "number": 4,
+   "started_at": 49.73333333333179,
+   "cleared_at": 73.98333333333042,
+   "called_early": true,
+   "early_bonus": 3,
+   "gold_start": 4,
+   "gold_end": 60,
+   "lives_start": 20,
+   "lives_end": 20,
+   "defenders": {
+    "mage 1": 1,
+    "warrior 2": 1,
+    "warrior 1": 1
+   },
+   "spawned": {
+    "goblin_fast": 6,
+    "slime": 3,
+    "slime_medium": 6,
+    "slime_small": 12
+   },
+   "killed": {
+    "goblin_fast": 6,
+    "slime": 3,
+    "slime_medium": 6,
+    "slime_small": 12
+   },
+   "escaped": {},
+   "damage": {
+    "mage": 215,
+    "warrior": 160
+   },
+   "kill_gold": 30,
+   "bonus": 15,
+   "units_down": 0
+  },
+  {
+   "number": 5,
+   "started_at": 58.74999999999795,
+   "cleared_at": 86.5833333333297,
+   "called_early": true,
+   "early_bonus": 4,
+   "gold_start": 28,
+   "gold_end": 38,
+   "lives_start": 20,
+   "lives_end": 20,
+   "defenders": {
+    "mage 1": 1,
+    "warrior 2": 1,
+    "warrior 1": 1
+   },
+   "spawned": {
+    "slime": 5,
+    "slime_medium": 10,
+    "slime_small": 20
+   },
+   "killed": {
+    "slime": 5,
+    "slime_medium": 10,
+    "slime_small": 20
+   },
+   "escaped": {},
+   "damage": {
+    "mage": 252,
+    "warrior": 227
+   },
+   "kill_gold": 20,
+   "bonus": 15,
+   "units_down": 4
+  },
+  {
+   "number": 6,
+   "started_at": 86.5833333333297,
+   "cleared_at": 100.2499999999956,
+   "called_early": true,
+   "early_bonus": 3,
+   "gold_start": 41,
+   "gold_end": 30,
+   "lives_start": 20,
+   "lives_end": 20,
+   "defenders": {
+    "mage 1": 1,
+    "warrior 2": 1,
+    "warrior 1": 2
+   },
+   "spawned": {
+    "goblin": 10,
+    "goblin_shield": 2
+   },
+   "killed": {
+    "goblin": 10,
+    "goblin_shield": 2
+   },
+   "escaped": {},
+   "damage": {
+    "mage": 180,
+    "warrior": 120
+   },
+   "kill_gold": 30,
+   "bonus": 15,
+   "units_down": 1
+  },
+  {
+   "number": 7,
+   "started_at": 99.79999999999562,
+   "cleared_at": 126.29999999999411,
+   "called_early": true,
+   "early_bonus": 4,
+   "gold_start": 10,
+   "gold_end": 69,
+   "lives_start": 20,
+   "lives_end": 20,
+   "defenders": {
+    "mage 2": 1,
+    "warrior 2": 1,
+    "warrior 1": 2
+   },
+   "spawned": {
+    "slime": 8,
+    "goblin_fast": 8,
+    "slime_medium": 16,
+    "slime_small": 32
+   },
+   "killed": {
+    "slime": 8,
+    "slime_medium": 16,
+    "slime_small": 32,
+    "goblin_fast": 8
+   },
+   "escaped": {},
+   "damage": {
+    "mage": 702,
+    "warrior": 326
+   },
+   "kill_gold": 56,
+   "bonus": 10,
+   "units_down": 2
+  },
+  {
+   "number": 8,
+   "started_at": 120.48333333332778,
+   "cleared_at": 144.766666666674,
+   "called_early": true,
+   "early_bonus": 3,
+   "gold_start": 50,
+   "gold_end": 45,
+   "lives_start": 20,
+   "lives_end": 20,
+   "defenders": {
+    "mage 2": 1,
+    "warrior 2": 2,
+    "warrior 1": 1
+   },
+   "spawned": {
+    "goblin_shield": 6,
+    "slime": 7,
+    "slime_medium": 14,
+    "slime_small": 28
+   },
+   "killed": {
+    "goblin_shield": 6,
+    "slime": 7,
+    "slime_medium": 14,
+    "slime_small": 28
+   },
+   "escaped": {},
+   "damage": {
+    "mage": 869,
+    "warrior": 216
+   },
+   "kill_gold": 58,
+   "bonus": 10,
+   "units_down": 3
+  },
+  {
+   "number": 9,
+   "started_at": 134.59999999999926,
+   "cleared_at": 158.76666666668515,
+   "called_early": true,
+   "early_bonus": 4,
+   "gold_start": 94,
+   "gold_end": 121,
+   "lives_start": 20,
+   "lives_end": 20,
+   "defenders": {
+    "mage 2": 1,
+    "warrior 2": 2,
+    "warrior 1": 1
+   },
+   "spawned": {
+    "slime": 12,
+    "slime_medium": 24,
+    "slime_small": 48
+   },
+   "killed": {
+    "slime": 12,
+    "slime_medium": 24,
+    "slime_small": 48
+   },
+   "escaped": {},
+   "damage": {
+    "mage": 1244,
+    "warrior": 170
+   },
+   "kill_gold": 48,
+   "bonus": 10,
+   "units_down": 4
+  },
+  {
+   "number": 10,
+   "started_at": 150.3333333333451,
+   "cleared_at": 171.36666666669518,
+   "called_early": true,
+   "early_bonus": 4,
+   "gold_start": 67,
+   "gold_end": 172,
+   "lives_start": 20,
+   "lives_end": 20,
+   "defenders": {
+    "mage 3": 1,
+    "warrior 2": 2,
+    "warrior 1": 1
+   },
+   "spawned": {
+    "goblin": 21,
+    "slime": 9,
+    "goblin_fast": 9,
+    "slime_medium": 18,
+    "slime_small": 36
+   },
+   "killed": {
+    "goblin": 21,
+    "slime": 9,
+    "slime_medium": 18,
+    "goblin_fast": 9,
+    "slime_small": 36
+   },
+   "escaped": {},
+   "damage": {
+    "mage": 1493,
+    "warrior": 180
+   },
+   "kill_gold": 105,
+   "bonus": 10,
+   "units_down": 2
+  },
+  {
+   "number": 11,
+   "started_at": 164.3666666666896,
+   "cleared_at": 188.16666666670855,
+   "called_early": true,
+   "early_bonus": 4,
+   "gold_start": 112,
+   "gold_end": 220,
+   "lives_start": 20,
+   "lives_end": 20,
+   "defenders": {
+    "mage 3": 1,
+    "warrior 3": 1,
+    "warrior 2": 1,
+    "warrior 1": 1
+   },
+   "spawned": {
+    "goblin_shield": 8,
+    "slime": 12,
+    "slime_medium": 24,
+    "slime_small": 48
+   },
+   "killed": {
+    "goblin_shield": 8,
+    "slime": 12,
+    "slime_medium": 24,
+    "slime_small": 48
+   },
+   "escaped": {},
+   "damage": {
+    "mage": 1478,
+    "warrior": 200
+   },
+   "kill_gold": 88,
+   "bonus": 10,
+   "units_down": 3
+  },
+  {
+   "number": 12,
+   "started_at": 183.0666666667045,
+   "cleared_at": 204.96666666672192,
+   "called_early": true,
+   "early_bonus": 4,
+   "gold_start": 192,
+   "gold_end": 363,
+   "lives_start": 20,
+   "lives_end": 20,
+   "defenders": {
+    "mage 3": 1,
+    "warrior 3": 1,
+    "warrior 2": 1,
+    "warrior 1": 2
+   },
+   "spawned": {
+    "slime": 15,
+    "goblin": 25,
+    "slime_medium": 30,
+    "slime_small": 60,
+    "goblin_shield": 10,
+    "goblin_fast": 13
+   },
+   "killed": {
+    "slime": 15,
+    "slime_medium": 30,
+    "goblin": 25,
+    "slime_small": 60,
+    "goblin_shield": 10,
+    "goblin_fast": 13
+   },
+   "escaped": {},
+   "damage": {
+    "mage": 2633,
+    "warrior": 317
+   },
+   "kill_gold": 199,
+   "bonus": 0,
+   "units_down": 4
+  }
+ ]
+}

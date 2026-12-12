@@ -1,0 +1,99 @@
+{
+  "rede": "resultados\\treinos\\c3_f2\\melhor_rede.pt",
+  "fase": "level_02",
+  "veredito": {
+    "dominada": true,
+    "gulosa_venceu_3_estrelas": true,
+    "tres_estrelas_sorteada": 0.96,
+    "minimo": 0.8
+  },
+  "gulosa": {
+    "fase": "level_02",
+    "agente": "rede gulosa",
+    "partidas": 1,
+    "vitorias": 1.0,
+    "tres_estrelas": 1.0,
+    "estrelas_media": 3.0,
+    "vidas_media": 20.0,
+    "onda_media": 12.0,
+    "retorno_medio": 2.5,
+    "minutos_medio": 4.307777777777778,
+    "ouro_medio": 218.0,
+    "perfeitas": 1.0,
+    "minutos_desvio": 0.0,
+    "chamadas_no_meio": 0.0
+  },
+  "sorteada": {
+    "fase": "level_02",
+    "agente": "rede sorteada",
+    "partidas": 100,
+    "vitorias": 1.0,
+    "tres_estrelas": 0.96,
+    "estrelas_media": 2.93,
+    "vidas_media": 19.59,
+    "onda_media": 12.0,
+    "retorno_medio": 2.4444999999999997,
+    "minutos_medio": 4.420652777777778,
+    "ouro_medio": 220.21,
+    "perfeitas": 0.96,
+    "minutos_desvio": 0.2332510945517038,
+    "chamadas_no_meio": 0.0
+  },
+  "gulosa_perturbada": {
+    "fase": "level_02",
+    "agente": "rede gulosa, perturbada",
+    "partidas": 10,
+    "vitorias": 1.0,
+    "tres_estrelas": 0.4,
+    "estrelas_media": 2.4,
+    "vidas_media": 16.0,
+    "onda_media": 12.0,
+    "retorno_medio": 1.9999999999999996,
+    "minutos_medio": 5.1386111111111115,
+    "ouro_medio": 237.3,
+    "perfeitas": 0.2,
+    "minutos_desvio": 0.5853858335098946,
+    "chamadas_no_meio": 0.0
+  },
+  "heuristico": {
+    "fase": "level_02",
+    "agente": "heurístico",
+    "partidas": 1,
+    "vitorias": 0.0,
+    "tres_estrelas": 0.0,
+    "estrelas_media": 0.0,
+    "vidas_media": 0.0,
+    "onda_media": 12.0,
+    "retorno_medio": -1.0833333333333335,
+    "minutos_medio": 13.105833333333333,
+    "ouro_medio": 181.0,
+    "perfeitas": 0.0,
+    "minutos_desvio": 0.0,
+    "chamadas_no_meio": 0.0
+  },
+  "comparacao_humano": {
+    "humano": {
+      "partida": "partida_2026-11-06_17-02-07_level_02.json",
+      "vidas": 19,
+      "estrelas": 3,
+      "ouro_final": 43,
+      "minutos": 6.22
+    },
+    "agente": {
+      "vidas": 20.0,
+      "ouro_final": 218.0,
+      "minutos": 4.307777777777778
+    }
+  },
+  "modo_decidir_no_surgimento": true,
+  "modo_decidir_por_ouro": true,
+  "etapa_c": {
+    "portao": true,
+    "gulosa_ok": true,
+    "sorteada_ok": true,
+    "minimo_tres_estrelas_sorteada": 0.9199999999999999,
+    "meta_c1": true,
+    "variacao_minutos_pct": -22.65722407859957,
+    "referencia": "resultados\\m8\\level_02_rede.json"
+  }
+}

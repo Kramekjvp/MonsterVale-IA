@@ -12,17 +12,19 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 
 import numpy as np
 
 from monstervale_ia.mini_td import RETORNO_OTIMO, TIPOS_POR_CELULA, TRACADOS, MiniTD
-from monstervale_ia.ppo import ConfigPPO, escolher, treinar
 
 RAIZ = Path(__file__).resolve().parent.parent
 
 
 def avaliar_mini_td(rede, partidas_por_tracado: int = 20, gulosa: bool = True, semente: int = 0) -> dict:
+    from monstervale_ia.ppo import escolher  # aqui dentro: o topo do script roda nos filhos (spawn), sem torch
+
     rng = np.random.default_rng(semente)
     resultado = {}
     for tracado in range(len(TRACADOS)):
@@ -43,19 +45,23 @@ def avaliar_mini_td(rede, partidas_por_tracado: int = 20, gulosa: bool = True, s
     return resultado
 
 
-if __name__ == "__main__":
+def principal() -> None:
+    from monstervale_ia.ppo import ConfigPPO, treinar
+
     parser = argparse.ArgumentParser()
     parser.add_argument("--sementes", type=int, nargs="+", default=[1])
     parser.add_argument("--passos", type=int, default=150_000)
     parser.add_argument("--ambientes", type=int, default=8)
+    parser.add_argument("--assincrono", action="store_true", help="coletor assíncrono (um processo por ambiente)")
     args = parser.parse_args()
+    sys.stdout.reconfigure(encoding="utf-8")  # no Windows, com a saída redirecionada, o padrão é cp1252
 
     resumo = {}
     for semente in args.sementes:
         config = ConfigPPO(
             total_passos=args.passos, n_ambientes=args.ambientes, passos_por_coleta=64,
-            semente=semente, pasta=str(RAIZ / "resultados" / "treinos" / f"mini_td_s{semente}"),
-            avaliar_a_cada=10, rede={"largura": 32, "camadas": 3, "oculta": 64},
+            semente=semente, pasta=str(RAIZ / "resultados" / "treinos" / f"mini_td_s{semente}{'_assinc' if args.assincrono else ''}"),
+            avaliar_a_cada=10, assincrono=args.assincrono, rede={"largura": 32, "camadas": 3, "oculta": 64},
         )
         rede, historico = treinar(
             MiniTD, TIPOS_POR_CELULA, config,
@@ -73,3 +79,7 @@ if __name__ == "__main__":
     saida = RAIZ / "resultados" / "mini_td_resumo.json"
     saida.write_text(json.dumps(resumo, indent=2), encoding="utf-8")
     print(f"ótimo: {RETORNO_OTIMO}  → {saida}")
+
+
+if __name__ == "__main__":
+    principal()
